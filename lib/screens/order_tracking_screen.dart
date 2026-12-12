@@ -56,9 +56,8 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
 
     final Uri launchUri = Uri(scheme: 'tel', path: cleanNumber);
     try {
-      if (await canLaunchUrl(launchUri)) {
-        await launchUrl(launchUri);
-      } else if (mounted) {
+      final launched = await launchUrl(launchUri, mode: LaunchMode.externalApplication);
+      if (!launched && mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Could not open dialer for $cleanNumber')),
         );

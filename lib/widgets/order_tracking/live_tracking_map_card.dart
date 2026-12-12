@@ -19,18 +19,59 @@ class LiveTrackingMapCard extends StatefulWidget {
   State<LiveTrackingMapCard> createState() => _LiveTrackingMapCardState();
 }
 
-class _LiveTrackingMapCardState extends State<LiveTrackingMapCard> {
+class _LiveTrackingMapCardState extends State<LiveTrackingMapCard>
+    with SingleTickerProviderStateMixin {
   final MapController _mapController = MapController();
   bool _autoFollow = true;
   double _currentZoom = 14.2;
 
+  late final AnimationController _bikeAnimController;
+  late LatLng _fromPartnerLatLng;
+  late LatLng _toPartnerLatLng;
+  late LatLng _animatedPartnerLatLng;
+  double _fromHeading = 0.0;
+  double _toHeading = 0.0;
+  double _animatedHeading = 0.0;
+
   @override
   void initState() {
     super.initState();
+    _fromPartnerLatLng = widget.model.partnerLatLng;
+    _toPartnerLatLng = widget.model.partnerLatLng;
+    _animatedPartnerLatLng = widget.model.partnerLatLng;
+    _fromHeading = widget.model.vehicleHeading;
+    _toHeading = widget.model.vehicleHeading;
+    _animatedHeading = widget.model.vehicleHeading;
+
+    _bikeAnimController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 2200),
+    )..addListener(() {
+        if (!mounted) return;
+        final t = Curves.easeInOut.transform(_bikeAnimController.value);
+        final lat = _fromPartnerLatLng.latitude +
+            (_toPartnerLatLng.latitude - _fromPartnerLatLng.latitude) * t;
+        final lng = _fromPartnerLatLng.longitude +
+            (_toPartnerLatLng.longitude - _fromPartnerLatLng.longitude) * t;
+        // Shortest-angle interpolation for heading rotation
+        double delta = ((_toHeading - _fromHeading + 540.0) % 360.0) - 180.0;
+        final h = _fromHeading + delta * t;
+        setState(() {
+          _animatedPartnerLatLng = LatLng(lat, lng);
+          _animatedHeading = h;
+        });
+      });
+
     // After first frame, fit all 3 route points so user immediately sees Partner, Mart, and Customer Pin
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _fitAllRouteBounds();
     });
+  }
+
+  @override
+  void dispose() {
+    _bikeAnimController.dispose();
+    super.dispose();
   }
 
   @override
@@ -41,10 +82,19 @@ class _LiveTrackingMapCardState extends State<LiveTrackingMapCard> {
     final newLat = widget.model.partnerLatLng.latitude;
     final newLng = widget.model.partnerLatLng.longitude;
 
-    if ((oldLat != newLat || oldLng != newLng) && _autoFollow) {
-      try {
-        _mapController.move(widget.model.partnerLatLng, _currentZoom);
-      } catch (_) {}
+    if (oldLat != newLat || oldLng != newLng) {
+      _fromPartnerLatLng = _animatedPartnerLatLng;
+      _toPartnerLatLng = widget.model.partnerLatLng;
+      _fromHeading = _animatedHeading;
+      _toHeading = widget.model.vehicleHeading;
+      _bikeAnimController
+        ..reset()
+        ..forward();
+      if (_autoFollow) {
+        try {
+          _mapController.move(widget.model.partnerLatLng, _currentZoom);
+        } catch (_) {}
+      }
     }
   }
 
@@ -208,17 +258,17 @@ class _LiveTrackingMapCardState extends State<LiveTrackingMapCard> {
       ),
     );
 
-    // 3. DELIVERY PARTNER BIKE PIN (With heading rotation & pulsing halo)
+    // 3. DELIVERY PARTNER BIKE PIN (Smoothly animated position & heading rotation)
     markers.add(
       Marker(
-        point: model.partnerLatLng,
+        point: _animatedPartnerLatLng,
         width: 54,
         height: 54,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             Transform.rotate(
-              angle: (model.vehicleHeading * math.pi) / 180.0,
+              angle: (_animatedHeading * math.pi) / 180.0,
               child: Container(
                 width: 44,
                 height: 44,
@@ -649,11 +699,19 @@ class _DeliveryPartnerBar extends StatelessWidget {
             .toString()
             .trim();
 
-        final String resolvedPhone = (pData['phone'] ??
-                pData['phoneNumber'] ??
-                model.fallbackPartnerPhone)
-            .toString()
-            .trim();
+        String resolvedPhone = '';
+        for (final cand in [
+          pData['phone'],
+          pData['phoneNumber'],
+          pData['mobile'],
+          model.fallbackPartnerPhone,
+        ]) {
+          final v = (cand ?? '').toString().trim();
+          if (v.isNotEmpty) {
+            resolvedPhone = v;
+            break;
+          }
+        }
 
         final String resolvedPhoto = (pData['photoUrl'] ??
                 pData['profileImage'] ??
