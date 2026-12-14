@@ -51,7 +51,7 @@ class _HomeScreenState extends State<HomeScreen> {
   List<QueryDocumentSnapshot> _cachedProductDocs = const [];
 
   static List<QueryDocumentSnapshot> filterApprovedProducts(List<QueryDocumentSnapshot> docs) {
-    return docs.where((doc) {
+    final filtered = docs.where((doc) {
       final data = doc.data() as Map<String, dynamic>;
       final bool isApp = data['isApproved'] == true;
       final String s = (data['status'] ?? data['approvalStatus'] ?? '').toString().toLowerCase();
@@ -60,6 +60,22 @@ class _HomeScreenState extends State<HomeScreen> {
       }
       return true;
     }).toList();
+    // Silent Admin Display Order sort (zero badges on customer cards)
+    filtered.sort((a, b) {
+      final dA = a.data() as Map<String, dynamic>;
+      final dB = b.data() as Map<String, dynamic>;
+      int parseOrder(Map<String, dynamic> m) {
+        final raw = m['displayOrder'] ?? m['order'];
+        if (raw is num) {
+          final v = raw.toInt();
+          return v > 0 ? v : 999999;
+        }
+        final v = int.tryParse(raw?.toString() ?? '') ?? 0;
+        return v > 0 ? v : 999999;
+      }
+      return parseOrder(dA).compareTo(parseOrder(dB));
+    });
+    return filtered;
   }
 
 
