@@ -3,6 +3,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:speech_to_text/speech_to_text.dart' as stt;
 
 import '../providers/cart_provider.dart';
 import '../screens/order_tracking_screen.dart';
@@ -96,6 +97,10 @@ class _Flash2MartAiAssistantSheetState extends State<Flash2MartAiAssistantSheet>
   List<Map<String, dynamic>> _catalogCache = [];
   bool _isThinking = false;
   bool _catalogLoaded = false;
+  final stt.SpeechToText _speech = stt.SpeechToText();
+  bool _speechReady = false;
+  bool _isListening = false;
+  String _speechLocale = 'en_IN';
 
   static const List<String> _quickPrompts = [
     '₹200 లోపు మీల్స్',
@@ -137,6 +142,7 @@ class _Flash2MartAiAssistantSheetState extends State<Flash2MartAiAssistantSheet>
 
   @override
   void dispose() {
+    _speech.stop();
     _inputCtrl.dispose();
     _scrollCtrl.dispose();
     super.dispose();
@@ -181,6 +187,69 @@ class _Flash2MartAiAssistantSheetState extends State<Flash2MartAiAssistantSheet>
   double _toDouble(dynamic v) {
     if (v is num) return v.toDouble();
     return double.tryParse(v?.toString() ?? '') ?? 0.0;
+  }
+
+  Future<void> _toggleListening() async {
+    if (_isListening) {
+      await _speech.stop();
+      if (mounted) setState(() => _isListening = false);
+      return;
+    }
+
+    if (!_speechReady) {
+      try {
+        _speechReady = await _speech.initialize(
+          onStatus: (status) {
+            if (!mounted) return;
+            if (status == 'done' || status == 'notListening') {
+              setState(() => _isListening = false);
+            }
+          },
+          onError: (err) {
+            if (!mounted) return;
+            setState(() => _isListening = false);
+          },
+        );
+      } catch (_) {
+        _speechReady = false;
+      }
+    }
+
+    if (!_speechReady) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('మైక్ పర్మిషన్ Allow చేయండి లేదా Google Speech సర్వీస్ చెక్ చేయండి.'),
+            backgroundColor: Color(0xFFDC2626),
+            duration: Duration(seconds: 3),
+          ),
+        );
+      }
+      return;
+    }
+
+    setState(() => _isListening = true);
+    await _speech.listen(
+      localeId: _speechLocale,
+      listenFor: const Duration(seconds: 20),
+      pauseFor: const Duration(seconds: 3),
+      listenOptions: stt.SpeechListenOptions(
+        partialResults: true,
+        cancelOnError: true,
+      ),
+      onResult: (res) {
+        if (!mounted) return;
+        final words = res.recognizedWords.trim();
+        setState(() {
+          _inputCtrl.text = words;
+          _inputCtrl.selection = TextSelection.fromPosition(TextPosition(offset: words.length));
+        });
+        if (res.finalResult && words.isNotEmpty) {
+          setState(() => _isListening = false);
+          _handleSend(words);
+        }
+      },
+    );
   }
 
   void _scrollToBottom() {
@@ -539,6 +608,31 @@ class _Flash2MartAiAssistantSheetState extends State<Flash2MartAiAssistantSheet>
                     ],
                   ),
                 ),
+                InkWell(
+                  borderRadius: BorderRadius.circular(999),
+                  onTap: () {
+                    setState(() {
+                      _speechLocale = _speechLocale == 'te_IN' ? 'en_IN' : 'te_IN';
+                    });
+                  },
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFECFDF5),
+                      borderRadius: BorderRadius.circular(999),
+                      border: Border.all(color: const Color(0xFF00875A)),
+                    ),
+                    child: Text(
+                      _speechLocale == 'te_IN' ? 'తెలుగు' : 'EN/IN',
+                      style: const TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w800,
+                        color: Color(0xFF047857),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 4),
                 IconButton(
                   icon: const Icon(Icons.close_rounded, color: Color(0xFF475569)),
                   onPressed: () => Navigator.pop(context),
@@ -733,7 +827,29 @@ class _Flash2MartAiAssistantSheetState extends State<Flash2MartAiAssistantSheet>
             ),
           ),
 
-          // Input bar
+          // Listening status indicator
+          if (_isListening)
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+              color: const Color(0xFFFEF2F2),
+              child: Row(
+                children: [
+                  const Icon(Icons.graphic_eq_rounded, color: Color(0xFFDC2626), size: 18),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      _speechLocale == 'te_IN'
+                          ? 'Listening (తెలుగు)... ఇప్పుడు మాట్లాడండి'
+                          : 'Listening (EN/IN)... speak now',
+                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFFDC2626)),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+
+          // Input bar with Mic + Send
           Container(
             padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
             decoration: const BoxDecoration(
@@ -765,6 +881,28 @@ class _Flash2MartAiAssistantSheetState extends State<Flash2MartAiAssistantSheet>
                   ),
                 ),
                 const SizedBox(width: 8),
+                InkWell(
+                  borderRadius: BorderRadius.circular(999),
+                  onTap: _toggleListening,
+                  child: Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      color: _isListening ? const Color(0xFFDC2626) : const Color(0xFFECFDF5),
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: _isListening ? const Color(0xFFDC2626) : const Color(0xFF00875A),
+                        width: 1.4,
+                      ),
+                    ),
+                    child: Icon(
+                      _isListening ? Icons.stop_rounded : Icons.mic_rounded,
+                      color: _isListening ? Colors.white : const Color(0xFF00875A),
+                      size: 21,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 6),
                 InkWell(
                   borderRadius: BorderRadius.circular(999),
                   onTap: () => _handleSend(_inputCtrl.text),
