@@ -9,6 +9,7 @@ import 'package:provider/provider.dart';
 
 import '../providers/cart_provider.dart';
 import '../services/smart_recommendation_engine.dart';
+import '../widgets/ai_assistant_sheet.dart';
 import '../widgets/bottom_order_bar.dart';
 import '../widgets/custom_bottom_navbar.dart';
 import '../widgets/home/active_order_floating_banner.dart';
@@ -1682,6 +1683,8 @@ class _HomeScreenState extends State<HomeScreen> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
+                // Floating AI Assistant button on Home & Categories
+                if (safeIndex == 0 || safeIndex == 1) const Flash2MartAiButton(),
                 // Pinned on all 4 main screens
                 if (safeIndex != 3) const ActiveOrderFloatingBanner(),
                 Selector<CartProvider, int>(
