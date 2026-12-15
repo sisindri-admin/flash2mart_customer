@@ -154,8 +154,11 @@ class _Flash2MartAiAssistantSheetState extends State<Flash2MartAiAssistantSheet>
       final list = <Map<String, dynamic>>[];
       for (final d in snap.docs) {
         final data = d.data();
-        final isActive = data['isAvailable'] != false && data['inStock'] != false;
-        if (!isActive) continue;
+        final bool explicitlyUnavailable = data['isAvailable'] == false || data['inStock'] == false;
+        final int rawStock = (data['stock'] is num)
+            ? (data['stock'] as num).toInt()
+            : (int.tryParse(data['stock']?.toString() ?? '') ?? 1);
+        final int effectiveStock = explicitlyUnavailable ? 0 : rawStock;
         final name = (data['name'] ?? data['title'] ?? '').toString().trim();
         final price = _toDouble(data['price'] ?? data['sellingPrice'] ?? data['offerPrice']);
         if (name.isEmpty || price <= 0) continue;
@@ -168,6 +171,7 @@ class _Flash2MartAiAssistantSheetState extends State<Flash2MartAiAssistantSheet>
           'id': d.id,
           'name': name,
           'price': price,
+          'stock': effectiveStock,
           'unit': (data['unit'] ?? data['weight'] ?? '1 pack').toString(),
           'category': (data['category'] ?? data['categoryName'] ?? data['subCategory'] ?? '').toString(),
           'imageUrl': img,
@@ -406,10 +410,13 @@ class _Flash2MartAiAssistantSheetState extends State<Flash2MartAiAssistantSheet>
         final name = (raw['name'] ?? '').toString();
         final price = _toDouble(raw['price']);
         if (name.isEmpty || price <= 0) continue;
+        final liveMatch = _catalogCache.where((c) => c['id'] == id).toList();
+        final int liveStock = liveMatch.isNotEmpty ? ((liveMatch.first['stock'] as int?) ?? 0) : 0;
         mapped.add({
           'id': id.isNotEmpty ? id : name,
           'name': name,
           'price': price,
+          'stock': liveStock,
           'unit': (raw['unit'] ?? '1 pack').toString(),
           'imageUrl': (raw['imageUrl'] ?? '').toString(),
         });
@@ -539,7 +546,10 @@ class _Flash2MartAiAssistantSheetState extends State<Flash2MartAiAssistantSheet>
 
   void _addAllProductsToCart(List<Map<String, dynamic>> products) {
     final cart = Provider.of<CartProvider>(context, listen: false);
+    int addedCount = 0;
     for (final p in products) {
+      final int stock = (p['stock'] is int) ? p['stock'] as int : 1;
+      if (stock <= 0) continue;
       cart.addItem(
         id: p['id'].toString(),
         name: p['name'].toString(),
@@ -547,11 +557,12 @@ class _Flash2MartAiAssistantSheetState extends State<Flash2MartAiAssistantSheet>
         unit: p['unit'].toString(),
         imageUrl: p['imageUrl'].toString(),
       );
+      addedCount++;
     }
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text('${products.length} items added to cart!'),
-        backgroundColor: const Color(0xFF00875A),
+        content: Text(addedCount > 0 ? '$addedCount in-stock items added to cart!' : 'No in-stock items available to add.'),
+        backgroundColor: addedCount > 0 ? const Color(0xFF00875A) : const Color(0xFF64748B),
         duration: const Duration(seconds: 2),
       ),
     );
@@ -774,10 +785,27 @@ class _Flash2MartAiAssistantSheetState extends State<Flash2MartAiAssistantSheet>
                                   ),
                                 ),
                                 const SizedBox(width: 8),
-                                Consumer<CartProvider>(
-                                  builder: (_, cart, _) {
-                                    final id = p['id'].toString();
-                                    final qty = cart.items[id]?.quantity ?? 0;
+                                ((p['stock'] is int ? p['stock'] as int : 1) <= 0)
+                                    ? Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+                                        decoration: BoxDecoration(
+                                          color: const Color(0xFFFEE2E2),
+                                          borderRadius: BorderRadius.circular(8),
+                                          border: Border.all(color: const Color(0xFFFCA5A5)),
+                                        ),
+                                        child: const Text(
+                                          'OUT OF STOCK',
+                                          style: TextStyle(
+                                            fontSize: 9.5,
+                                            fontWeight: FontWeight.w900,
+                                            color: Color(0xFFDC2626),
+                                          ),
+                                        ),
+                                      )
+                                    : Consumer<CartProvider>(
+                                        builder: (_, cart, _) {
+                                          final id = p['id'].toString();
+                                          final qty = cart.items[id]?.quantity ?? 0;
                                     return ElevatedButton(
                                       style: ElevatedButton.styleFrom(
                                         backgroundColor: qty > 0 ? const Color(0xFF047857) : const Color(0xFFECFDF5),

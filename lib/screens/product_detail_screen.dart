@@ -28,6 +28,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
   final ScrollController _scrollController = ScrollController();
   bool _isWishlisted = false;
   int _selectedPackMultiplier = 1;
+  int _selectedVariantIndex = -1;
   String _deliveryLocation = 'Nellore - 524004';
   int _endlessBatchesCount = 2;
 
@@ -294,6 +295,124 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                       totalActualMrp: baseMarketPrice,
                     ),
 
+                  // 1b. SELECT PACK SIZE / VARIANT CHIPS (e.g. 1 Ltr, 2 Ltr, 5 Ltr Can)
+                  if (data['variants'] is List && (data['variants'] as List).isNotEmpty) ...[
+                    Builder(
+                      builder: (_) {
+                        final rawVariants = (data['variants'] as List).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+                        if (rawVariants.isEmpty) return const SizedBox.shrink();
+                        return Container(
+                          width: double.infinity,
+                          margin: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(color: const Color(0xFFE2E8F0)),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text(
+                                'Select Pack Size / Variant',
+                                style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w900, color: Color(0xFF0F172A)),
+                              ),
+                              const SizedBox(height: 8),
+                              Wrap(
+                                spacing: 8,
+                                runSpacing: 8,
+                                children: List.generate(rawVariants.length, (vi) {
+                                  final v = rawVariants[vi];
+                                  final vLabel = (v['label'] ?? v['unit'] ?? '').toString().trim();
+                                  final vPrice = ((v['price'] ?? basePrice) as num).toDouble();
+                                  final vStock = ((v['stock'] ?? 1) as num).toInt();
+                                  final vImg = (v['imageUrl'] ?? imageUrl).toString();
+                                  final bool isSel = _selectedVariantIndex == vi;
+                                  final bool vOos = vStock <= 0;
+
+                                  return InkWell(
+                                    borderRadius: BorderRadius.circular(10),
+                                    onTap: () => setState(() => _selectedVariantIndex = vi),
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                                      decoration: BoxDecoration(
+                                        color: vOos
+                                            ? const Color(0xFFF1F5F9)
+                                            : (isSel ? const Color(0xFFECFDF5) : Colors.white),
+                                        borderRadius: BorderRadius.circular(10),
+                                        border: Border.all(
+                                          color: vOos
+                                              ? const Color(0xFFCBD5E1)
+                                              : (isSel ? const Color(0xFF00875A) : const Color(0xFFE2E8F0)),
+                                          width: isSel ? 1.8 : 1.0,
+                                        ),
+                                      ),
+                                      child: Column(
+                                        mainAxisSize: MainAxisSize.min,
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            vLabel.isEmpty ? 'Pack ${vi + 1}' : vLabel,
+                                            style: TextStyle(
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w800,
+                                              color: vOos ? const Color(0xFF94A3B8) : const Color(0xFF0F172A),
+                                            ),
+                                          ),
+                                          const SizedBox(height: 2),
+                                          Text(
+                                            vOos ? 'Out of stock' : '₹${vPrice.toStringAsFixed(0)}',
+                                            style: TextStyle(
+                                              fontSize: 11.5,
+                                              fontWeight: FontWeight.w900,
+                                              color: vOos ? const Color(0xFFDC2626) : const Color(0xFF047857),
+                                            ),
+                                          ),
+                                          if (!vOos && isSel)
+                                            Consumer<CartProvider>(
+                                              builder: (_, c, _) {
+                                                final vCartId = '${widget.productId}__${vLabel.replaceAll(' ', '_')}';
+                                                final vQty = c.items[vCartId]?.quantity ?? 0;
+                                                return Padding(
+                                                  padding: const EdgeInsets.only(top: 5),
+                                                  child: InkWell(
+                                                    onTap: () {
+                                                      c.addItem(
+                                                        id: vCartId,
+                                                        name: '$name ($vLabel)',
+                                                        price: vPrice,
+                                                        unit: vLabel,
+                                                        imageUrl: vImg,
+                                                      );
+                                                    },
+                                                    child: Container(
+                                                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                                      decoration: BoxDecoration(
+                                                        color: const Color(0xFF00875A),
+                                                        borderRadius: BorderRadius.circular(6),
+                                                      ),
+                                                      child: Text(
+                                                        vQty > 0 ? 'ADDED ($vQty) +' : 'ADD TO CART',
+                                                        style: const TextStyle(fontSize: 9.5, fontWeight: FontWeight.w900, color: Colors.white),
+                                                      ),
+                                                    ),
+                                                  ),
+                                                );
+                                              },
+                                            ),
+                                        ],
+                                      ),
+                                    ),
+                                  );
+                                }),
+                              ),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
+                  ],
+
                   // 2. CLEAN PRICE + GREEN "% OFF" + PACK SIZE + STORE DETAILS
                   ProductPriceAndHighlightsSection(
                     productId: widget.productId,
@@ -311,6 +430,78 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                     selectedPackMultiplier: _selectedPackMultiplier,
                     onPackMultiplierChanged: (mult) {
                       setState(() => _selectedPackMultiplier = mult);
+                    },
+                  ),
+
+                  // 2b. PRODUCT SPECIFICATIONS TABLE (Brand, Shelf Life, Origin, Custom Specs)
+                  Builder(
+                    builder: (_) {
+                      final brand = (data['brand'] ?? '').toString().trim();
+                      final shelfLife = (data['shelfLife'] ?? '').toString().trim();
+                      final origin = (data['countryOfOrigin'] ?? '').toString().trim();
+                      final specsRaw = (data['specifications'] ?? '').toString().trim();
+                      final rows = <MapEntry<String, String>>[];
+                      if (brand.isNotEmpty) rows.add(MapEntry('Brand', brand));
+                      rows.add(MapEntry('Net Quantity', unit));
+                      if (shelfLife.isNotEmpty) rows.add(MapEntry('Shelf Life', shelfLife));
+                      if (origin.isNotEmpty) rows.add(MapEntry('Country of Origin', origin));
+                      if (specsRaw.isNotEmpty) {
+                        for (final line in specsRaw.split('\n')) {
+                          final idx = line.indexOf(':');
+                          if (idx > 0) {
+                            final k = line.substring(0, idx).trim();
+                            final v = line.substring(idx + 1).trim();
+                            if (k.isNotEmpty && v.isNotEmpty) rows.add(MapEntry(k, v));
+                          } else if (line.trim().isNotEmpty) {
+                            rows.add(MapEntry('Detail', line.trim()));
+                          }
+                        }
+                      }
+                      if (rows.length <= 1) return const SizedBox.shrink();
+
+                      return Container(
+                        width: double.infinity,
+                        margin: const EdgeInsets.fromLTRB(12, 4, 12, 8),
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: const Color(0xFFE2E8F0)),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'Product Details & Specifications',
+                              style: TextStyle(fontSize: 14, fontWeight: FontWeight.w900, color: Color(0xFF0F172A)),
+                            ),
+                            const SizedBox(height: 10),
+                            ...rows.map(
+                              (r) => Padding(
+                                padding: const EdgeInsets.symmetric(vertical: 4.5),
+                                child: Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    SizedBox(
+                                      width: 120,
+                                      child: Text(
+                                        r.key,
+                                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Color(0xFF64748B)),
+                                      ),
+                                    ),
+                                    Expanded(
+                                      child: Text(
+                                        r.value,
+                                        style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: Color(0xFF0F172A)),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
                     },
                   ),
 
