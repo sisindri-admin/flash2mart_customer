@@ -92,9 +92,11 @@ class HomeProductSections extends StatelessWidget {
             return (displayLabels[a] ?? a).compareTo(displayLabels[b] ?? b);
           });
 
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: sortedKeys.map((key) {
+        return Container(
+          color: const Color(0xFFF4F6F9),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: sortedKeys.map((key) {
             final allCatDocs = grouped[key]!;
             final title = displayLabels[key] ?? key;
             final visibleDocs = allCatDocs.take(6).toList();
@@ -118,7 +120,8 @@ class HomeProductSections extends StatelessWidget {
                 );
               },
             );
-          }).toList(),
+            }).toList(),
+          ),
         );
       },
     );
@@ -145,9 +148,15 @@ class _VerticalProductSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      margin: const EdgeInsets.only(top: 6, bottom: 4),
-      padding: const EdgeInsets.only(top: 10, bottom: 6),
-      color: Colors.white,
+      margin: const EdgeInsets.only(top: 10),
+      padding: const EdgeInsets.only(top: 14, bottom: 14),
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        border: Border(
+          top: BorderSide(color: Color(0xFFF1F5F9), width: 1),
+          bottom: BorderSide(color: Color(0xFFF1F5F9), width: 1),
+        ),
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -162,9 +171,9 @@ class _VerticalProductSection extends StatelessWidget {
                         child: Text(
                           title,
                           style: const TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w900,
-                            color: Color(0xFF0F172A),
+                            fontSize: 15.5,
+                            fontWeight: FontWeight.w700,
+                            color: Color(0xFF1E293B),
                           ),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
@@ -229,7 +238,7 @@ class _VerticalProductSection extends StatelessWidget {
                 crossAxisCount: 3,
                 childAspectRatio: 0.66,
                 crossAxisSpacing: 8,
-                mainAxisSpacing: 4,
+                mainAxisSpacing: 8,
               ),
               itemBuilder: (context, index) {
                 final doc = docs[index];

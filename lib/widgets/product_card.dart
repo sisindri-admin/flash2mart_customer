@@ -224,8 +224,8 @@ class ProductCard extends StatelessWidget {
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
                                 fontSize: 10,
-                                fontWeight: FontWeight.w800,
-                                color: Color(0xFF1E293B),
+                                fontWeight: FontWeight.w600,
+                                color: Color(0xFF475569),
                               ),
                             ),
                           ),
@@ -398,10 +398,10 @@ class ProductCard extends StatelessWidget {
                     Text(
                       '₹${price.toInt()}',
                       style: TextStyle(
-                        fontWeight: FontWeight.w900,
-                        fontSize: 14.5,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 14,
                         color:
-                            isOutOfStock ? Colors.grey : const Color(0xFF09090B),
+                            isOutOfStock ? Colors.grey : const Color(0xFF1E293B),
                       ),
                     ),
                     if (effectiveMarketPrice > price) ...[
@@ -410,9 +410,9 @@ class ProductCard extends StatelessWidget {
                         '₹${effectiveMarketPrice.toInt()}',
                         style: const TextStyle(
                           fontSize: 10.5,
-                          color: Color(0xFF334155),
+                          color: Color(0xFF94A3B8),
                           decoration: TextDecoration.lineThrough,
-                          fontWeight: FontWeight.w700,
+                          fontWeight: FontWeight.w400,
                         ),
                       ),
                       const SizedBox(width: 4),
@@ -420,8 +420,8 @@ class ProductCard extends StatelessWidget {
                         '$discountPercent% off',
                         style: const TextStyle(
                           fontSize: 10.5,
-                          fontWeight: FontWeight.w900,
-                          color: Color(0xFF16A34A),
+                          fontWeight: FontWeight.w600,
+                          color: Color(0xFF059669),
                         ),
                       ),
                     ],
@@ -436,11 +436,11 @@ class ProductCard extends StatelessWidget {
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  fontWeight: FontWeight.w700,
+                  fontWeight: FontWeight.w500,
                   fontSize: 11.5,
-                  height: 1.18,
+                  height: 1.22,
                   color:
-                      isOutOfStock ? Colors.grey : const Color(0xFF09090B),
+                      isOutOfStock ? Colors.grey : const Color(0xFF334155),
                 ),
               ),
               const SizedBox(height: 3),
@@ -461,8 +461,8 @@ class ProductCard extends StatelessWidget {
                         '15 mins',
                         style: TextStyle(
                           fontSize: 10,
-                          fontWeight: FontWeight.w600,
-                          color: Color(0xFF334155),
+                          fontWeight: FontWeight.w500,
+                          color: Color(0xFF64748B),
                         ),
                       ),
                     ],
