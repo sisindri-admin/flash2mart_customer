@@ -3,9 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../providers/cart_provider.dart';
-import '../../services/smart_recommendation_engine.dart';
+import '../../screens/sub_category_explorer_screen.dart';
 import '../product_card.dart';
-import '../shimmer_skeleton_grid.dart';
 
 class HomeProductSections extends StatelessWidget {
   final List<QueryDocumentSnapshot> allDocs;
@@ -17,88 +16,137 @@ class HomeProductSections extends StatelessWidget {
     required this.onCartUpdated,
   });
 
+  static int _parseOrder(Map<String, dynamic> m) {
+    final raw = m['displayOrder'] ?? m['order'];
+    if (raw is num) {
+      final v = raw.toInt();
+      return v > 0 ? v : 999999;
+    }
+    final v = int.tryParse(raw?.toString() ?? '') ?? 0;
+    return v > 0 ? v : 999999;
+  }
+
+  static bool _isTrendingCategory(String categoryName) {
+    final hour = DateTime.now().hour;
+    final lower = categoryName.toLowerCase();
+    if (hour >= 6 && hour < 11) {
+      return lower.contains('break') || lower.contains('tiffin') || lower.contains('milk') || lower.contains('dairy');
+    } else if (hour >= 11 && hour < 16) {
+      return lower.contains('meal') || lower.contains('food') || lower.contains('biryani') || lower.contains('curr');
+    } else if (hour >= 16 && hour < 23) {
+      return lower.contains('drink') || lower.contains('snack') || lower.contains('biryani') || lower.contains('fast');
+    }
+    return false;
+  }
+
   @override
   Widget build(BuildContext context) {
     if (allDocs.isEmpty) return const SizedBox.shrink();
 
-    final cartProvider = Provider.of<CartProvider>(context, listen: false);
-    final Set<String> cartProductIds = cartProvider.items.keys.toSet();
+    // Group approved products strictly by their category
+    final Map<String, List<QueryDocumentSnapshot>> grouped = {};
+    final Map<String, String> displayLabels = {};
 
-    final List<QueryDocumentSnapshot> inStockDocs = allDocs.where((doc) {
+    for (final doc in allDocs) {
       final data = doc.data() as Map<String, dynamic>;
-      final int stock = ((data['stock'] ?? 1) as num).toInt();
-      return stock > 0;
-    }).toList();
+      final rawCat = (data['category'] ?? data['categoryName'] ?? 'Essentials').toString().trim();
+      final catName = rawCat.isEmpty ? 'Essentials' : rawCat;
+      final key = catName.toLowerCase();
+      grouped.putIfAbsent(key, () => []);
+      grouped[key]!.add(doc);
+      displayLabels.putIfAbsent(key, () => catName);
+    }
 
-    final List<QueryDocumentSnapshot> recommendedDocs = [
-      ...inStockDocs.where((d) => !cartProductIds.contains(d.id)),
-      ...inStockDocs.where((d) => cartProductIds.contains(d.id)),
-    ].take(6).toList();
+    // Sort products inside each category: in-stock first, then Admin displayOrder silently
+    for (final list in grouped.values) {
+      list.sort((a, b) {
+        final dA = a.data() as Map<String, dynamic>;
+        final dB = b.data() as Map<String, dynamic>;
+        final bool inStockA = ((dA['stock'] ?? 1) as num).toInt() > 0;
+        final bool inStockB = ((dB['stock'] ?? 1) as num).toInt() > 0;
+        if (inStockA != inStockB) return inStockA ? -1 : 1;
+        return _parseOrder(dA).compareTo(_parseOrder(dB));
+      });
+    }
 
-    final List<QueryDocumentSnapshot> flashDealDocs = inStockDocs.where((doc) {
-      final data = doc.data() as Map<String, dynamic>;
-      final double price = ((data['price'] ?? 0) as num).toDouble();
-      final double marketPrice =
-          ((data['marketPrice'] ?? price) as num).toDouble();
-      return marketPrice > price && price > 0;
-    }).take(6).toList();
+    return StreamBuilder<QuerySnapshot>(
+      stream: FirebaseFirestore.instance.collection('categories').snapshots(),
+      builder: (context, catSnap) {
+        final Map<String, int> categoryRank = {};
+        if (catSnap.hasData) {
+          for (final cd in catSnap.data!.docs) {
+            final cData = cd.data() as Map<String, dynamic>;
+            final cName = (cData['name'] ?? cData['title'] ?? '').toString().trim();
+            if (cName.isEmpty) continue;
+            final rank = _parseOrder(cData);
+            categoryRank[cName.toLowerCase()] = rank;
+          }
+        }
 
-    final List<CategorySectionGroup> categorySections =
-        SmartRecommendationEngine.buildCategorySections(allDocs);
+        // Sort category sections by Admin `categories.order` ascending
+        final sortedKeys = grouped.keys.toList()
+          ..sort((a, b) {
+            final rA = categoryRank[a] ?? 999999;
+            final rB = categoryRank[b] ?? 999999;
+            if (rA != rB) return rA.compareTo(rB);
+            return (displayLabels[a] ?? a).compareTo(displayLabels[b] ?? b);
+          });
 
-    // Requirement 1 & 2: NO horizontal side-scroll! Everything rendered in a continuous, tight vertical layout
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        if (recommendedDocs.isNotEmpty)
-          _VerticalProductSection(
-            title: 'Recommended for You',
-            subtitle: 'Handpicked fresh essentials • 10 mins delivery',
-            docs: recommendedDocs,
-            onCartUpdated: onCartUpdated,
-          ),
-        if (flashDealDocs.isNotEmpty)
-          _VerticalProductSection(
-            title: 'Flash Deals & Super Savers',
-            subtitle: 'Biggest price drops on daily groceries',
-            docs: flashDealDocs,
-            onCartUpdated: onCartUpdated,
-          ),
-        ...categorySections.map((group) {
-          final List<QueryDocumentSnapshot> sectionProducts =
-              group.products.take(6).toList();
-          if (sectionProducts.isEmpty) return const SizedBox.shrink();
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: sortedKeys.map((key) {
+            final allCatDocs = grouped[key]!;
+            final title = displayLabels[key] ?? key;
+            final visibleDocs = allCatDocs.take(6).toList();
+            if (visibleDocs.isEmpty) return const SizedBox.shrink();
 
-          return _VerticalProductSection(
-            title: group.title,
-            subtitle: group.subtitle,
-            docs: sectionProducts,
-            onCartUpdated: onCartUpdated,
-          );
-        }),
-      ],
+            return _VerticalProductSection(
+              title: title,
+              totalCount: allCatDocs.length,
+              isTrending: _isTrendingCategory(title),
+              docs: visibleDocs,
+              onCartUpdated: onCartUpdated,
+              onSeeAll: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => SubCategoryExplorerScreen(
+                      mainCategoryName: title,
+                      subCategoryName: 'All',
+                    ),
+                  ),
+                );
+              },
+            );
+          }).toList(),
+        );
+      },
     );
   }
 }
 
 class _VerticalProductSection extends StatelessWidget {
   final String title;
-  final String subtitle;
+  final int totalCount;
+  final bool isTrending;
   final List<QueryDocumentSnapshot> docs;
   final VoidCallback onCartUpdated;
+  final VoidCallback onSeeAll;
 
   const _VerticalProductSection({
     required this.title,
-    required this.subtitle,
+    required this.totalCount,
+    required this.isTrending,
     required this.docs,
     required this.onCartUpdated,
+    required this.onSeeAll,
   });
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      margin: const EdgeInsets.only(top: 1, bottom: 1),
-      padding: const EdgeInsets.symmetric(vertical: 2),
+      margin: const EdgeInsets.only(top: 6, bottom: 4),
+      padding: const EdgeInsets.only(top: 10, bottom: 6),
       color: Colors.white,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -106,56 +154,71 @@ class _VerticalProductSection extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 14),
             child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                  child: Row(
                     children: [
-                      Text(
-                        title,
-                        style: const TextStyle(
-                          fontSize: 15.5,
-                          fontWeight: FontWeight.w900,
-                          color: Color(0xFF0F172A),
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        subtitle,
-                        style: const TextStyle(
-                          fontSize: 11,
-                          color: Color(0xFF64748B),
-                          fontWeight: FontWeight.w500,
+                      Flexible(
+                        child: Text(
+                          title,
+                          style: const TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w900,
+                            color: Color(0xFF0F172A),
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                         ),
                       ),
+                      if (isTrending) ...[
+                        const SizedBox(width: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFECFDF5),
+                            borderRadius: BorderRadius.circular(999),
+                            border: Border.all(color: const Color(0xFFA7F3D0)),
+                          ),
+                          child: const Text(
+                            'Trending Now',
+                            style: TextStyle(
+                              fontSize: 9.5,
+                              fontWeight: FontWeight.w800,
+                              color: Color(0xFF047857),
+                            ),
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                 ),
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFF1F5F9),
-                    borderRadius: BorderRadius.circular(6),
-                  ),
-                  child: Text(
-                    '${docs.length} Items',
-                    style: const TextStyle(
-                      fontSize: 10,
-                      fontWeight: FontWeight.bold,
-                      color: Color(0xFF475569),
+                InkWell(
+                  borderRadius: BorderRadius.circular(8),
+                  onTap: onSeeAll,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          totalCount > docs.length ? 'See All ($totalCount)' : 'See All',
+                          style: const TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w800,
+                            color: Color(0xFF00875A),
+                          ),
+                        ),
+                        const SizedBox(width: 2),
+                        const Icon(Icons.arrow_forward_ios_rounded, size: 11, color: Color(0xFF00875A)),
+                      ],
                     ),
                   ),
                 ),
               ],
             ),
           ),
-          const SizedBox(height: 2),
+          const SizedBox(height: 8),
 
-          // Requirement 1 & 2: Vertical Grid with TIGHT gap between top & bottom cards (mainAxisSpacing: 6)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 10),
             child: GridView.builder(
@@ -166,7 +229,7 @@ class _VerticalProductSection extends StatelessWidget {
                 crossAxisCount: 3,
                 childAspectRatio: 0.66,
                 crossAxisSpacing: 8,
-                mainAxisSpacing: 2,
+                mainAxisSpacing: 4,
               ),
               itemBuilder: (context, index) {
                 final doc = docs[index];
@@ -254,10 +317,25 @@ class HomeProductSkeletonGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const ShimmerProductSkeletonGrid(
-      crossAxisCount: 3,
-      itemCount: 6,
-      childAspectRatio: 0.66,
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      child: GridView.builder(
+        shrinkWrap: true,
+        physics: const NeverScrollableScrollPhysics(),
+        itemCount: 6,
+        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: 3,
+          childAspectRatio: 0.66,
+          crossAxisSpacing: 8,
+          mainAxisSpacing: 8,
+        ),
+        itemBuilder: (_, _) => Container(
+          decoration: BoxDecoration(
+            color: const Color(0xFFF1F5F9),
+            borderRadius: BorderRadius.circular(12),
+          ),
+        ),
+      ),
     );
   }
 }

@@ -902,6 +902,123 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                     ),
                   ),
                   const SizedBox(height: 14),
+                  StreamBuilder<QuerySnapshot>(
+                    stream: FirebaseFirestore.instance
+                        .collection('products')
+                        .where('isApproved', isEqualTo: true)
+                        .limit(40)
+                        .snapshots(),
+                    builder: (pCtx, pSnap) {
+                      if (!pSnap.hasData) return const SizedBox.shrink();
+                      final inCartIds = cartProvider.items.keys.toSet();
+                      final suggestions = pSnap.data!.docs.where((d) {
+                        if (inCartIds.contains(d.id)) return false;
+                        final pd = d.data() as Map<String, dynamic>;
+                        final stock = ((pd['stock'] ?? 1) as num).toInt();
+                        if (stock <= 0) return false;
+                        final cat = (pd['category'] ?? '').toString().toLowerCase();
+                        final price = ((pd['price'] ?? 0) as num).toDouble();
+                        return price > 0 &&
+                            (cat.contains('drink') ||
+                                cat.contains('curr') ||
+                                cat.contains('snack') ||
+                                cat.contains('beverage') ||
+                                price <= 60);
+                      }).take(5).toList();
+                      if (suggestions.isEmpty) return const SizedBox.shrink();
+
+                      return _buildSectionCard(
+                        title: 'Pair With Your Order',
+                        icon: Icons.add_shopping_cart_rounded,
+                        child: SizedBox(
+                          height: 82,
+                          child: ListView.separated(
+                            scrollDirection: Axis.horizontal,
+                            itemCount: suggestions.length,
+                            separatorBuilder: (_, _) => const SizedBox(width: 8),
+                            itemBuilder: (_, idx) {
+                              final sd = suggestions[idx];
+                              final pd = sd.data() as Map<String, dynamic>;
+                              final sName = (pd['name'] ?? pd['title'] ?? 'Item').toString();
+                              final sPrice = ((pd['price'] ?? 0) as num).toDouble();
+                              final sUnit = (pd['unit'] ?? pd['weight'] ?? '1 pack').toString();
+                              final sImg = (pd['imageUrl'] ?? pd['imageBase64'] ?? pd['image'] ?? '').toString();
+                              return Container(
+                                width: 170,
+                                padding: const EdgeInsets.all(8),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFF8FAFC),
+                                  borderRadius: BorderRadius.circular(10),
+                                  border: Border.all(color: const Color(0xFFE2E8F0)),
+                                ),
+                                child: Row(
+                                  children: [
+                                    ClipRRect(
+                                      borderRadius: BorderRadius.circular(8),
+                                      child: SizedBox(
+                                        width: 48,
+                                        height: 48,
+                                        child: _buildProductImage(sImg),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: Column(
+                                        mainAxisAlignment: MainAxisAlignment.center,
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            sName,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
+                                          ),
+                                          const SizedBox(height: 2),
+                                          Row(
+                                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                            children: [
+                                              Text(
+                                                '₹${sPrice.toStringAsFixed(0)}',
+                                                style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w900, color: Color(0xFF047857)),
+                                              ),
+                                              InkWell(
+                                                onTap: () {
+                                                  cartProvider.addItem(
+                                                    id: sd.id,
+                                                    name: sName,
+                                                    price: sPrice,
+                                                    unit: sUnit,
+                                                    imageUrl: sImg,
+                                                  );
+                                                },
+                                                child: Container(
+                                                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                                                  decoration: BoxDecoration(
+                                                    color: const Color(0xFFECFDF5),
+                                                    borderRadius: BorderRadius.circular(6),
+                                                    border: Border.all(color: const Color(0xFF00875A)),
+                                                  ),
+                                                  child: const Text(
+                                                    '+ ADD',
+                                                    style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w900, color: Color(0xFF047857)),
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              );
+                            },
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                  const SizedBox(height: 14),
                   _buildSectionCard(
                     title: 'Bill Details',
                     icon: Icons.receipt_long_outlined,
