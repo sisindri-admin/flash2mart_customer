@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import '../../providers/cart_provider.dart';
 import '../../screens/sub_category_explorer_screen.dart';
 import '../product_card.dart';
+import '../shimmer_skeleton_grid.dart';
 
 class HomeProductSections extends StatelessWidget {
   final List<QueryDocumentSnapshot> allDocs;
@@ -326,25 +327,10 @@ class HomeProductSkeletonGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-      child: GridView.builder(
-        shrinkWrap: true,
-        physics: const NeverScrollableScrollPhysics(),
-        itemCount: 6,
-        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-          crossAxisCount: 2,
-          childAspectRatio: 0.72,
-          crossAxisSpacing: 10,
-          mainAxisSpacing: 10,
-        ),
-        itemBuilder: (_, _) => Container(
-          decoration: BoxDecoration(
-            color: const Color(0xFFF1F5F9),
-            borderRadius: BorderRadius.circular(12),
-          ),
-        ),
-      ),
+    return const ShimmerProductSkeletonGrid(
+      crossAxisCount: 2,
+      itemCount: 4,
+      childAspectRatio: 0.72,
     );
   }
 }

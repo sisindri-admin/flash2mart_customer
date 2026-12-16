@@ -9,6 +9,7 @@ import 'package:provider/provider.dart';
 
 import '../providers/cart_provider.dart';
 import '../services/smart_recommendation_engine.dart';
+import '../services/app_preload_cache.dart';
 import '../widgets/ai_assistant_sheet.dart';
 import '../widgets/bottom_order_bar.dart';
 import '../widgets/custom_bottom_navbar.dart';
@@ -48,7 +49,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   // Cached single Firestore stream + cached docs so products NEVER blink on rebuild!
   late final Stream<QuerySnapshot> _productsStream;
-  List<QueryDocumentSnapshot> _cachedProductDocs = const [];
+  List<QueryDocumentSnapshot> _cachedProductDocs = AppPreloadCache.products;
 
   static List<QueryDocumentSnapshot> filterApprovedProducts(List<QueryDocumentSnapshot> docs) {
     final filtered = docs.where((doc) {
@@ -84,9 +85,9 @@ class _HomeScreenState extends State<HomeScreen> {
   String _activeQuickFilter = 'all';
   int _endlessBatchCount = 2;
 
-  String _currentAddress = 'Fetch Live Location...';
-  double? _currentLat;
-  double? _currentLng;
+  String _currentAddress = AppPreloadCache.address ?? 'Fetch Live Location...';
+  double? _currentLat = AppPreloadCache.lat;
+  double? _currentLng = AppPreloadCache.lng;
   bool _isLoadingLocation = false;
 
   @override
