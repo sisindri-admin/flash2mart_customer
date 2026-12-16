@@ -750,10 +750,10 @@ class _HomeScreenState extends State<HomeScreen> {
                     ),
                     gridDelegate:
                         const SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: 3,
-                      childAspectRatio: 0.66,
-                      crossAxisSpacing: 8,
-                      mainAxisSpacing: 2,
+                      crossAxisCount: 2,
+                      childAspectRatio: 0.72,
+                      crossAxisSpacing: 10,
+                      mainAxisSpacing: 10,
                     ),
                   ),
                 ),
@@ -798,10 +798,10 @@ class _HomeScreenState extends State<HomeScreen> {
                               itemCount: group.products.length,
                               gridDelegate:
                                   const SliverGridDelegateWithFixedCrossAxisCount(
-                                crossAxisCount: 3,
-                                childAspectRatio: 0.66,
-                                crossAxisSpacing: 8,
-                                mainAxisSpacing: 2,
+                                crossAxisCount: 2,
+                                childAspectRatio: 0.72,
+                                crossAxisSpacing: 10,
+                                mainAxisSpacing: 10,
                               ),
                               itemBuilder: (context, idx) {
                                 return _buildProductCardFromDoc(
@@ -886,8 +886,8 @@ class _HomeScreenState extends State<HomeScreen> {
                 gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
                   crossAxisCount: 4,
                   childAspectRatio: 0.74,
-                  crossAxisSpacing: 8,
-                  mainAxisSpacing: 8,
+                  crossAxisSpacing: 10,
+                  mainAxisSpacing: 10,
                 ),
                 itemBuilder: (context, sIdx) {
                   final sub = subCats[sIdx];
@@ -1070,8 +1070,8 @@ class _HomeScreenState extends State<HomeScreen> {
                                         gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
                                           crossAxisCount: 4,
                                           childAspectRatio: 0.72,
-                                          crossAxisSpacing: 8,
-                                          mainAxisSpacing: 8,
+                                          crossAxisSpacing: 10,
+                                          mainAxisSpacing: 10,
                                         ),
                                         itemBuilder: (context, sIdx) {
                                           final sub = gridItems[sIdx];
@@ -1352,10 +1352,10 @@ class _HomeScreenState extends State<HomeScreen> {
                   itemCount: matchedDocs.length,
                   gridDelegate:
                       const SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: 3,
-                    childAspectRatio: 0.66,
-                    crossAxisSpacing: 8,
-                    mainAxisSpacing: 2,
+                    crossAxisCount: 2,
+                    childAspectRatio: 0.72,
+                    crossAxisSpacing: 10,
+                    mainAxisSpacing: 10,
                   ),
                   itemBuilder: (context, idx) {
                     return _buildProductCardFromDoc(
@@ -1604,10 +1604,10 @@ class _HomeScreenState extends State<HomeScreen> {
                           itemCount: displayDocs.length,
                           gridDelegate:
                               const SliverGridDelegateWithFixedCrossAxisCount(
-                            crossAxisCount: 3,
-                            childAspectRatio: 0.66,
-                            crossAxisSpacing: 8,
-                            mainAxisSpacing: 2,
+                            crossAxisCount: 2,
+                            childAspectRatio: 0.72,
+                            crossAxisSpacing: 10,
+                            mainAxisSpacing: 10,
                           ),
                           itemBuilder: (context, idx) {
                             return _buildProductCardFromDoc(
@@ -1643,10 +1643,10 @@ class _HomeScreenState extends State<HomeScreen> {
                           itemCount: recommendedDocs.length,
                           gridDelegate:
                               const SliverGridDelegateWithFixedCrossAxisCount(
-                            crossAxisCount: 3,
-                            childAspectRatio: 0.66,
-                            crossAxisSpacing: 8,
-                            mainAxisSpacing: 2,
+                            crossAxisCount: 2,
+                            childAspectRatio: 0.72,
+                            crossAxisSpacing: 10,
+                            mainAxisSpacing: 10,
                           ),
                           itemBuilder: (context, idx) {
                             return _buildProductCardFromDoc(

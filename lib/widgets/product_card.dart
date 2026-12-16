@@ -85,6 +85,7 @@ class ProductCard extends StatelessWidget {
         fit: BoxFit.cover,
         width: double.infinity,
         height: double.infinity,
+        filterQuality: FilterQuality.high,
         gaplessPlayback: true,
         errorBuilder: (context, error, stackTrace) => Container(
           color: const Color(0xFFF8FAFC),
@@ -160,338 +161,295 @@ class ProductCard extends StatelessWidget {
         child: Container(
           decoration: BoxDecoration(
             color: Colors.white,
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: const Color(0xFFE2E8F0), width: 0.9),
             boxShadow: const [
               BoxShadow(
-                color: Color(0x06000000),
-                blurRadius: 4,
-                offset: Offset(0, 1),
+                color: Color(0x0A000000),
+                blurRadius: 8,
+                offset: Offset(0, 2),
               ),
             ],
           ),
-          padding: const EdgeInsets.all(2),
+          clipBehavior: Clip.antiAlias,
           child: Column(
-            mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // 1. IMAGE + GRAY UNIT STRIP + OVERLAPPING ADD / "- 1 +" BUTTON
-              SizedBox(
-                height: 110,
+              // 1. FULL-BLEED CRISP EDGE-TO-EDGE PRODUCT PHOTO
+              Expanded(
                 child: Stack(
-                  clipBehavior: Clip.none,
+                  fit: StackFit.expand,
                   children: [
                     Container(
-                      width: double.infinity,
-                      height: 105,
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFF8FAFC),
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                          color: const Color(0xFFE2E8F0),
-                          width: 0.8,
-                        ),
-                      ),
-                      clipBehavior: Clip.antiAlias,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Expanded(
-                            child: ClipRRect(
-                              borderRadius: const BorderRadius.vertical(
-                                top: Radius.circular(11),
-                              ),
-                              child: Opacity(
-                                opacity: isOutOfStock ? 0.45 : 1.0,
-                                child: (isCombo && _resolvedComboImages().length > 1)
-                                    ? _ComboSwipeImageSlider(
-                                        images: _resolvedComboImages(),
-                                        imageBuilder: _buildProductImage,
-                                      )
-                                    : _buildProductImage(imageUrl),
-                              ),
-                            ),
-                          ),
-                          // Light Gray Unit Strip ("410 g", "849 g", "500 g")
-                          Container(
-                            height: 24,
-                            width: double.infinity,
-                            color: const Color(0xFFF1F5F9),
-                            padding: const EdgeInsets.only(left: 7, right: 60),
-                            alignment: Alignment.centerLeft,
-                            child: Text(
-                              unit,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontSize: 10,
-                                fontWeight: FontWeight.w600,
-                                color: Color(0xFF475569),
-                              ),
-                            ),
-                          ),
-                        ],
+                      color: const Color(0xFFF8FAFC),
+                      child: Opacity(
+                        opacity: isOutOfStock ? 0.45 : 1.0,
+                        child: (isCombo && _resolvedComboImages().length > 1)
+                            ? _ComboSwipeImageSlider(
+                                images: _resolvedComboImages(),
+                                imageBuilder: _buildProductImage,
+                              )
+                            : _buildProductImage(imageUrl),
                       ),
                     ),
-
-                    // Unique Combo Deal Badge on Top-Left
                     if (isCombo)
                       Positioned(
-                        top: 5,
-                        left: 5,
+                        top: 8,
+                        left: 8,
                         child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2.5),
+                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
                           decoration: BoxDecoration(
                             gradient: const LinearGradient(
                               colors: [Color(0xFF7C3AED), Color(0xFF4F46E5)],
                             ),
                             borderRadius: BorderRadius.circular(6),
-                            boxShadow: const [
-                              BoxShadow(color: Color(0x337C3AED), blurRadius: 4, offset: Offset(0, 1)),
-                            ],
                           ),
                           child: const Text(
                             '✨ COMBO',
                             style: TextStyle(
                               color: Colors.white,
-                              fontSize: 8.5,
-                              fontWeight: FontWeight.w900,
-                              letterSpacing: 0.3,
+                              fontSize: 9,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                      )
+                    else if (effectiveMarketPrice > price && discountPercent > 0)
+                      Positioned(
+                        top: 8,
+                        left: 8,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2.5),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF059669),
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Text(
+                            '$discountPercent% OFF',
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 9,
+                              fontWeight: FontWeight.w800,
                             ),
                           ),
                         ),
                       ),
-
-                    // Overlapping ADD / "- 1 +" Button on Bottom-Right
                     Positioned(
-                      bottom: 0,
-                      right: 0,
-                      child: isOutOfStock
-                          ? Container(
-                              height: 28,
-                              padding:
-                                  const EdgeInsets.symmetric(horizontal: 7),
+                      top: 7,
+                      right: 7,
+                      child: Container(
+                        width: 28,
+                        height: 28,
+                        decoration: BoxDecoration(
+                          color: Colors.white.withAlpha(220),
+                          shape: BoxShape.circle,
+                          boxShadow: const [
+                            BoxShadow(color: Color(0x18000000), blurRadius: 4),
+                          ],
+                        ),
+                        child: const Icon(
+                          Icons.favorite_border_rounded,
+                          size: 16,
+                          color: Color(0xFF475569),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+
+              // 2. CLEAN WHITE PRODUCT DETAILS BELOW PHOTO
+              Padding(
+                padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      name,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontWeight: FontWeight.w500,
+                        fontSize: 12.5,
+                        height: 1.22,
+                        color: isOutOfStock ? Colors.grey : const Color(0xFF334155),
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            unit,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w500,
+                              color: Color(0xFF64748B),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF16A34A),
+                            borderRadius: BorderRadius.circular(5),
+                          ),
+                          child: const Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                '4.5',
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 9.5,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              SizedBox(width: 2),
+                              Icon(Icons.star_rounded, size: 10, color: Colors.white),
+                            ],
+                          ),
+                        ),
+                        if (isCombo) ...[
+                          const Spacer(),
+                          GestureDetector(
+                            onTap: () => _showComboBreakdownSheet(context, effectiveMarketPrice),
+                            child: Text(
+                              comboProductsList.isNotEmpty
+                                  ? '${comboProductsList.length} Items >'
+                                  : 'Items >',
+                              style: const TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w700,
+                                color: Color(0xFF6D28D9),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                    const SizedBox(height: 7),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        Expanded(
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerLeft,
+                            child: Row(
+                              children: [
+                                Text(
+                                  '₹${price.toInt()}',
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 15.5,
+                                    color: isOutOfStock ? Colors.grey : const Color(0xFF1E293B),
+                                  ),
+                                ),
+                                if (effectiveMarketPrice > price) ...[
+                                  const SizedBox(width: 5),
+                                  Text(
+                                    '₹${effectiveMarketPrice.toInt()}',
+                                    style: const TextStyle(
+                                      fontSize: 11,
+                                      color: Color(0xFF94A3B8),
+                                      decoration: TextDecoration.lineThrough,
+                                      fontWeight: FontWeight.w400,
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        if (isOutOfStock)
+                          Container(
+                            height: 30,
+                            padding: const EdgeInsets.symmetric(horizontal: 10),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFF1F5F9),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: const Center(
+                              child: Text(
+                                'OUT',
+                                style: TextStyle(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w700,
+                                  color: Color(0xFF64748B),
+                                ),
+                              ),
+                            ),
+                          )
+                        else if (quantityInCart == 0)
+                          InkWell(
+                            onTap: onAdd,
+                            borderRadius: BorderRadius.circular(8),
+                            child: Container(
+                              height: 30,
+                              padding: const EdgeInsets.symmetric(horizontal: 16),
                               decoration: BoxDecoration(
-                                color: const Color(0xFFE2E8F0),
-                                borderRadius: BorderRadius.circular(9),
+                                color: const Color(0xFF00875A),
+                                borderRadius: BorderRadius.circular(8),
                               ),
                               child: const Center(
                                 child: Text(
-                                  'OUT',
+                                  'ADD',
                                   style: TextStyle(
-                                    fontSize: 9,
-                                    fontWeight: FontWeight.bold,
-                                    color: Color(0xFF334155),
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.w800,
+                                    fontSize: 11.5,
                                   ),
                                 ),
                               ),
-                            )
-                          : quantityInCart == 0
-                              ? InkWell(
-                                  onTap: onAdd,
-                                  borderRadius: BorderRadius.circular(10),
-                                  child: Container(
-                                    height: 30,
-                                    width: 58,
-                                    decoration: BoxDecoration(
-                                      color: Colors.white,
-                                      borderRadius: BorderRadius.circular(10),
-                                      border: Border.all(
-                                        color: const Color(0xFF007AA6),
-                                        width: 1.3,
-                                      ),
-                                      boxShadow: const [
-                                        BoxShadow(
-                                          color: Color(0x12000000),
-                                          blurRadius: 3,
-                                          offset: Offset(0, 1),
-                                        ),
-                                      ],
-                                    ),
-                                    child: const Center(
-                                      child: Text(
-                                        'ADD',
-                                        style: TextStyle(
-                                          color: Color(0xFF007AA6),
-                                          fontWeight: FontWeight.w900,
-                                          fontSize: 11.5,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                )
-                              : Container(
-                                  height: 30,
-                                  width: 66,
-                                  decoration: BoxDecoration(
-                                    gradient: const LinearGradient(
-                                      colors: [
-                                        Color(0xFF38BDF8),
-                                        Color(0xFF0284C7),
-                                      ],
-                                      begin: Alignment.topCenter,
-                                      end: Alignment.bottomCenter,
-                                    ),
-                                    borderRadius: BorderRadius.circular(10),
-                                    boxShadow: const [
-                                      BoxShadow(
-                                        color: Color(0x220284C7),
-                                        blurRadius: 4,
-                                        offset: Offset(0, 2),
-                                      ),
-                                    ],
-                                  ),
-                                  child: Row(
-                                    mainAxisAlignment:
-                                        MainAxisAlignment.spaceEvenly,
-                                    children: [
-                                      InkWell(
-                                        onTap: onRemove,
-                                        child: const Padding(
-                                          padding: EdgeInsets.symmetric(
-                                            horizontal: 3,
-                                            vertical: 3,
-                                          ),
-                                          child: Icon(
-                                            Icons.remove,
-                                            size: 14,
-                                            color: Colors.white,
-                                          ),
-                                        ),
-                                      ),
-                                      Text(
-                                        '$quantityInCart',
-                                        style: const TextStyle(
-                                          color: Colors.white,
-                                          fontWeight: FontWeight.w900,
-                                          fontSize: 12,
-                                        ),
-                                      ),
-                                      InkWell(
-                                        onTap: onAdd,
-                                        child: const Padding(
-                                          padding: EdgeInsets.symmetric(
-                                            horizontal: 3,
-                                            vertical: 3,
-                                          ),
-                                          child: Icon(
-                                            Icons.add,
-                                            size: 14,
-                                            color: Colors.white,
-                                          ),
-                                        ),
-                                      ),
-                                    ],
+                            ),
+                          )
+                        else
+                          Container(
+                            height: 30,
+                            width: 72,
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF00875A),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                              children: [
+                                InkWell(
+                                  onTap: onRemove,
+                                  child: const Padding(
+                                    padding: EdgeInsets.all(4),
+                                    child: Icon(Icons.remove, size: 14, color: Colors.white),
                                   ),
                                 ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 4),
-
-              // 2. BOLD PRICE + STRUCK-THROUGH MRP + GREEN "% OFF" (FittedBox prevents any overflow)
-              FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: Alignment.centerLeft,
-                child: Row(
-                  children: [
-                    Text(
-                      '₹${price.toInt()}',
-                      style: TextStyle(
-                        fontWeight: FontWeight.w700,
-                        fontSize: 14,
-                        color:
-                            isOutOfStock ? Colors.grey : const Color(0xFF1E293B),
-                      ),
-                    ),
-                    if (effectiveMarketPrice > price) ...[
-                      const SizedBox(width: 4),
-                      Text(
-                        '₹${effectiveMarketPrice.toInt()}',
-                        style: const TextStyle(
-                          fontSize: 10.5,
-                          color: Color(0xFF94A3B8),
-                          decoration: TextDecoration.lineThrough,
-                          fontWeight: FontWeight.w400,
-                        ),
-                      ),
-                      const SizedBox(width: 4),
-                      Text(
-                        '$discountPercent% off',
-                        style: const TextStyle(
-                          fontSize: 10.5,
-                          fontWeight: FontWeight.w600,
-                          color: Color(0xFF059669),
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-              const SizedBox(height: 2),
-
-              // 3. PRODUCT NAME (Exact typography from Image 1)
-              Text(
-                name,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontWeight: FontWeight.w500,
-                  fontSize: 11.5,
-                  height: 1.22,
-                  color:
-                      isOutOfStock ? Colors.grey : const Color(0xFF334155),
-                ),
-              ),
-              const SizedBox(height: 3),
-
-              // 4. DELIVERY TIME ("⚡ 15 mins") + COMPACT "4 Items >" ON COMBO CARDS
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  const Row(
-                    children: [
-                      Icon(
-                        Icons.bolt_rounded,
-                        size: 12,
-                        color: Color(0xFF16A34A),
-                      ),
-                      SizedBox(width: 2),
-                      Text(
-                        '15 mins',
-                        style: TextStyle(
-                          fontSize: 10,
-                          fontWeight: FontWeight.w500,
-                          color: Color(0xFF64748B),
-                        ),
-                      ),
-                    ],
-                  ),
-                  if (isCombo)
-                    GestureDetector(
-                      onTap: () => _showComboBreakdownSheet(context, effectiveMarketPrice),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            comboProductsList.isNotEmpty
-                                ? "${comboProductsList.length} Items"
-                                : "Items",
-                            style: const TextStyle(
-                              fontSize: 9.5,
-                              fontWeight: FontWeight.w900,
-                              color: Color(0xFF6D28D9),
+                                Text(
+                                  '$quantityInCart',
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.w800,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                                InkWell(
+                                  onTap: onAdd,
+                                  child: const Padding(
+                                    padding: EdgeInsets.all(4),
+                                    child: Icon(Icons.add, size: 14, color: Colors.white),
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
-                          const Icon(
-                            Icons.chevron_right_rounded,
-                            size: 13,
-                            color: Color(0xFF6D28D9),
-                          ),
-                        ],
-                      ),
+                      ],
                     ),
-                ],
+                  ],
+                ),
               ),
             ],
           ),
