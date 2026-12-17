@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import 'firebase_options.dart';
 import 'providers/cart_provider.dart';
+import 'widgets/network_status_overlay.dart';
 
 // మీ project ఫోల్డర్ లో ఉన్న Existing Screens
 import 'screens/splash_screen.dart';
@@ -43,6 +44,11 @@ class Flash2MartCustomerApp extends StatelessWidget {
         primarySwatch: Colors.green,
         scaffoldBackgroundColor: Colors.grey.shade50,
       ),
+      builder: (context, child) {
+        return NetworkStatusOverlay(
+          child: child ?? const SizedBox.shrink(),
+        );
+      },
       initialRoute: '/',
       routes: {
         '/': (context) => const SplashScreen(),

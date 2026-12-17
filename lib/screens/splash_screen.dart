@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:geolocator/geolocator.dart';
 import '../services/app_preload_cache.dart';
+import '../services/network_monitor_service.dart';
 import 'home_screen.dart';
 import 'login_screen.dart';
 
@@ -45,7 +46,28 @@ class _SplashScreenState extends State<SplashScreen>
     });
   }
 
+  Future<void> _waitForInternet() async {
+    final current = await NetworkMonitorService.checkNow();
+    if (current != NetworkState.offline) return;
+
+    final completer = Completer<void>();
+    void listener() {
+      if (NetworkMonitorService.state.value != NetworkState.offline &&
+          !completer.isCompleted) {
+        completer.complete();
+      }
+    }
+
+    NetworkMonitorService.state.addListener(listener);
+    await completer.future;
+    NetworkMonitorService.state.removeListener(listener);
+  }
+
   Future<void> _bootApp() async {
+    // Gate splash until real internet is reachable (prevents stale offline cache)
+    await _waitForInternet();
+    if (!mounted) return;
+
     final minDelay = Future.delayed(const Duration(milliseconds: 1800));
 
     // Check if device GPS is OFF and prompt cleanly
