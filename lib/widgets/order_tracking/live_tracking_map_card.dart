@@ -39,6 +39,9 @@ class _LiveTrackingMapCardState extends State<LiveTrackingMapCard>
   List<LatLng> _osrmRoutePoints = const [];
   LatLng? _lastRoutedPartnerLatLng;
   bool _isFetchingRoute = false;
+  bool _routeInitialLoadDone = false;
+  double? _osrmDistanceKm;
+  int? _osrmDurationMins;
 
   @override
   void initState() {
@@ -252,9 +255,15 @@ class _LiveTrackingMapCardState extends State<LiveTrackingMapCard>
                       (c[0] as num).toDouble(),
                     ))
                 .toList();
+            final routeObj = data['routes'][0];
+            final num? rawDistM = routeObj['distance'] as num?;
+            final num? rawDurS = routeObj['duration'] as num?;
             if (mounted) {
               setState(() {
                 _osrmRoutePoints = points;
+                _routeInitialLoadDone = true;
+                if (rawDistM != null) _osrmDistanceKm = rawDistM.toDouble() / 1000.0;
+                if (rawDurS != null) _osrmDurationMins = math.max(1, (rawDurS.toDouble() / 60.0).ceil());
                 if (points.length >= 2) {
                   _animatedHeading = _bearingDegrees(points[0], points[1]);
                   _fromHeading = _animatedHeading;
@@ -269,6 +278,9 @@ class _LiveTrackingMapCardState extends State<LiveTrackingMapCard>
       // Silently falls back to straight GPS polyline when OSRM is slow/offline
     } finally {
       _isFetchingRoute = false;
+      if (!_routeInitialLoadDone && mounted) {
+        setState(() => _routeInitialLoadDone = true);
+      }
     }
   }
 
@@ -592,32 +604,102 @@ class _LiveTrackingMapCardState extends State<LiveTrackingMapCard>
                         maxZoom: 19,
                       ),
 
-                      // Blue Color Real Road Route Line (OSRM with GPS fallback)
-                      PolylineLayer(
-                        polylines: [
-                          // Outer glow / casing
-                          Polyline(
-                            points: _osrmRoutePoints.length >= 2
-                                ? _osrmRoutePoints
-                                : model.fullRoutePolyline,
-                            color: const Color(0x332563EB),
-                            strokeWidth: 8.5,
-                          ),
-                          // Main Blue Route Line
-                          Polyline(
-                            points: _osrmRoutePoints.length >= 2
-                                ? _osrmRoutePoints
-                                : model.fullRoutePolyline,
-                            color: const Color(0xFF2563EB),
-                            strokeWidth: 4.5,
-                          ),
-                        ],
-                      ),
+                      // Slim Real-Street Blue Route Line (only shown once route is ready — no straight-line flash)
+                      if (_osrmRoutePoints.length >= 2)
+                        PolylineLayer(
+                          polylines: [
+                            // Subtle outer casing
+                            Polyline(
+                              points: _osrmRoutePoints,
+                              color: const Color(0x2E2563EB),
+                              strokeWidth: 6.5,
+                            ),
+                            // Crisp small blue street line
+                            Polyline(
+                              points: _osrmRoutePoints,
+                              color: const Color(0xFF2563EB),
+                              strokeWidth: 3.4,
+                            ),
+                          ],
+                        )
+                      else if (_routeInitialLoadDone)
+                        PolylineLayer(
+                          polylines: [
+                            Polyline(
+                              points: model.fullRoutePolyline,
+                              color: const Color(0xFF2563EB),
+                              strokeWidth: 2.8,
+                            ),
+                          ],
+                        ),
 
                       // 3 Pins (Partner Bike + Mart + Customer Location Pin)
                       MarkerLayer(markers: markers),
                     ],
                   ),
+
+                  // Clean circular loading overlay until real road route is ready
+                  if (!_routeInitialLoadDone)
+                    Positioned.fill(
+                      child: Container(
+                        color: const Color(0xCCFFFFFF),
+                        alignment: Alignment.center,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(14),
+                            boxShadow: const [
+                              BoxShadow(color: Color(0x1A000000), blurRadius: 12),
+                            ],
+                          ),
+                          child: const Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2.3,
+                                  color: Color(0xFF00875A),
+                                ),
+                              ),
+                              SizedBox(width: 10),
+                              Text(
+                                'Loading live road route...',
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: Color(0xFF0F172A),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+
+                  // Top-Right live OSRM ETA & Distance pill when available
+                  if (_routeInitialLoadDone && _osrmDurationMins != null && !model.isDelivered)
+                    Positioned(
+                      top: 10,
+                      right: 10,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF0F172A).withValues(alpha: 0.88),
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(
+                          '~$_osrmDurationMins min • ${(_osrmDistanceKm ?? model.totalRouteDistanceKm).toStringAsFixed(1)} km',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ),
 
                   // Top-Left Live Status Badge
                   Positioned(
