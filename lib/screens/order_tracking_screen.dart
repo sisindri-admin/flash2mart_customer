@@ -246,40 +246,6 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
       },
       child: Scaffold(
         backgroundColor: const Color(0xFFF8FAFC),
-        appBar: AppBar(
-          leading: IconButton(
-            icon: const Icon(Icons.arrow_back, color: Color(0xFF1E293B)),
-            onPressed: () => _navigateToMyOrders(context),
-          ),
-          title: Text(
-            'Track Order #${widget.orderId}',
-            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 17.5),
-          ),
-          backgroundColor: Colors.white,
-          foregroundColor: const Color(0xFF1E293B),
-          elevation: 0.5,
-          actions: [
-            TextButton.icon(
-              onPressed: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (_) => const HelpScreen()),
-                );
-              },
-              icon: const Icon(Icons.support_agent_rounded,
-                  size: 18, color: Color(0xFF00875A)),
-              label: const Text(
-                'Help',
-                style: TextStyle(
-                  color: Color(0xFF00875A),
-                  fontWeight: FontWeight.bold,
-                  fontSize: 13,
-                ),
-              ),
-            ),
-            const SizedBox(width: 6),
-          ],
-        ),
         body: StreamBuilder<DocumentSnapshot>(
           stream: FirebaseFirestore.instance
               .collection('orders')
@@ -293,14 +259,29 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
             }
 
             if (!snapshot.hasData || !snapshot.data!.exists) {
-              return const Center(
-                child: Text(
-                  'Order details not found',
-                  style: TextStyle(
-                    fontSize: 14,
-                    color: Colors.grey,
-                    fontWeight: FontWeight.bold,
-                  ),
+              return SafeArea(
+                child: Column(
+                  children: [
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: IconButton(
+                        icon: const Icon(Icons.arrow_back, color: Color(0xFF1E293B)),
+                        onPressed: () => _navigateToMyOrders(context),
+                      ),
+                    ),
+                    const Expanded(
+                      child: Center(
+                        child: Text(
+                          'Order details not found',
+                          style: TextStyle(
+                            fontSize: 14,
+                            color: Colors.grey,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               );
             }
@@ -334,40 +315,369 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
               partnerDocData: _partnerDocData,
             );
 
-            return SingleChildScrollView(
-              padding: const EdgeInsets.all(16),
-              physics: const BouncingScrollPhysics(),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+            // Cancelled orders keep clean classic scroll layout
+            if (model.isCancelled) {
+              return Column(
                 children: [
-                  // 1. LIVE STATUS BANNER + 5-STEP STEPPER + 4-DIGIT DELIVERY OTP
-                  OrderStatusStepperCard(
-                    model: model,
-                    onCancelTap: _isCancelling ? null : _confirmAndCancelOrder,
-                  ),
-                  const SizedBox(height: 16),
-
-                  // 2. LIVE OPENSTREETMAP + BLUE ROUTE LINE + 3 PINS + DYNAMIC ETA BANNER
-                  if (!model.isCancelled) ...[
-                    LiveTrackingMapCard(
-                      model: model,
-                      onCallPartner: _makePhoneCall,
+                  AppBar(
+                    leading: IconButton(
+                      icon: const Icon(Icons.arrow_back, color: Color(0xFF1E293B)),
+                      onPressed: () => _navigateToMyOrders(context),
                     ),
-                    const SizedBox(height: 16),
-                  ],
-
-                  // 3. REAL-TIME MERGED TRACKING TIMELINE
-                  OrderTimelineCard(
-                    timeline: model.timeline,
-                    isCancelled: model.isCancelled,
+                    title: Text(
+                      'Order #${widget.orderId}',
+                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 17),
+                    ),
+                    backgroundColor: Colors.white,
+                    foregroundColor: const Color(0xFF1E293B),
+                    elevation: 0.5,
                   ),
-                  const SizedBox(height: 16),
-
-                  // 4. ITEMS ORDERED, BILL SUMMARY & ADDRESS/INSTRUCTIONS
-                  OrderItemsAndBillSection(model: model),
-                  const SizedBox(height: 24),
+                  Expanded(
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.all(16),
+                      physics: const BouncingScrollPhysics(),
+                      child: Column(
+                        children: [
+                          OrderStatusStepperCard(
+                            model: model,
+                            onCancelTap: null,
+                          ),
+                          const SizedBox(height: 16),
+                          OrderTimelineCard(
+                            timeline: model.timeline,
+                            isCancelled: true,
+                          ),
+                          const SizedBox(height: 16),
+                          OrderItemsAndBillSection(model: model),
+                        ],
+                      ),
+                    ),
+                  ),
                 ],
-              ),
+              );
+            }
+
+            final partnerName = model.fallbackPartnerName.isNotEmpty
+                ? model.fallbackPartnerName
+                : (_partnerDocData?['fullName'] ??
+                        _partnerDocData?['name'] ??
+                        'Assigning partner...')
+                    .toString();
+            final partnerPhone = model.fallbackPartnerPhone.isNotEmpty
+                ? model.fallbackPartnerPhone
+                : (_partnerDocData?['phone'] ??
+                        _partnerDocData?['phoneNumber'] ??
+                        '')
+                    .toString();
+
+            // Active order: Best E-Commerce 60% Full-Bleed Map + Draggable Bottom Sheet
+            return Stack(
+              children: [
+                // 1. Full-bleed live map occupying the top ~64% above the sheet
+                Positioned.fill(
+                  child: LiveTrackingMapCard(
+                    model: model,
+                    onCallPartner: _makePhoneCall,
+                    fullScreenMode: true,
+                  ),
+                ),
+
+                // 2. Floating top bar (Back • Order #ID • Help)
+                Positioned(
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  child: SafeArea(
+                    bottom: false,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+                      child: Row(
+                        children: [
+                          Material(
+                            color: Colors.white,
+                            elevation: 3,
+                            shape: const CircleBorder(),
+                            child: IconButton(
+                              icon: const Icon(Icons.arrow_back_rounded, color: Color(0xFF0F172A), size: 21),
+                              onPressed: () => _navigateToMyOrders(context),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                              decoration: BoxDecoration(
+                                color: Colors.white.withValues(alpha: 0.96),
+                                borderRadius: BorderRadius.circular(999),
+                                boxShadow: const [
+                                  BoxShadow(color: Color(0x1F000000), blurRadius: 10, offset: Offset(0, 2)),
+                                ],
+                              ),
+                              child: Row(
+                                children: [
+                                  Container(
+                                    width: 8,
+                                    height: 8,
+                                    decoration: BoxDecoration(
+                                      color: model.isDelivered ? const Color(0xFF16A34A) : const Color(0xFF00875A),
+                                      shape: BoxShape.circle,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(
+                                      'Order #${widget.orderId}',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontSize: 13.5,
+                                        fontWeight: FontWeight.w800,
+                                        color: Color(0xFF0F172A),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Material(
+                            color: Colors.white,
+                            elevation: 3,
+                            shape: const CircleBorder(),
+                            child: IconButton(
+                              tooltip: 'Help & Support',
+                              icon: const Icon(Icons.support_agent_rounded, color: Color(0xFF00875A), size: 21),
+                              onPressed: () {
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute(builder: (_) => const HelpScreen()),
+                                );
+                              },
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+
+                // 3. Swiggy/Blinkit Draggable Bottom Sheet (25% min • 36% initial • 92% expanded)
+                DraggableScrollableSheet(
+                  initialChildSize: 0.36,
+                  minChildSize: 0.25,
+                  maxChildSize: 0.92,
+                  snap: true,
+                  snapSizes: const [0.25, 0.36, 0.92],
+                  builder: (context, scrollController) {
+                    return Container(
+                      decoration: const BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Color(0x26000000),
+                            blurRadius: 18,
+                            offset: Offset(0, -4),
+                          ),
+                        ],
+                      ),
+                      child: ListView(
+                        controller: scrollController,
+                        padding: const EdgeInsets.fromLTRB(16, 10, 16, 28),
+                        physics: const BouncingScrollPhysics(),
+                        children: [
+                          // Drag handle
+                          Center(
+                            child: Container(
+                              width: 42,
+                              height: 4.5,
+                              margin: const EdgeInsets.only(bottom: 12),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFCBD5E1),
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                            ),
+                          ),
+
+                          // Compact Live ETA & OTP summary row (visible immediately above fold)
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.center,
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      model.isDelivered
+                                          ? 'Order Delivered'
+                                          : 'Arriving in ~${model.estimatedBikeMinutes} mins',
+                                      style: TextStyle(
+                                        fontSize: 18,
+                                        fontWeight: FontWeight.w800,
+                                        color: model.isDelivered
+                                            ? const Color(0xFF15803D)
+                                            : const Color(0xFF0F172A),
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      model.etaSubtitle,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w600,
+                                        color: Color(0xFF64748B),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              if (!model.isDelivered && model.deliveryOtp.isNotEmpty)
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFFECFDF5),
+                                    borderRadius: BorderRadius.circular(10),
+                                    border: Border.all(color: const Color(0xFFA7F3D0)),
+                                  ),
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      const Text(
+                                        'OTP',
+                                        style: TextStyle(
+                                          fontSize: 9,
+                                          fontWeight: FontWeight.w800,
+                                          color: Color(0xFF059669),
+                                        ),
+                                      ),
+                                      Text(
+                                        model.deliveryOtp,
+                                        style: const TextStyle(
+                                          fontSize: 15,
+                                          fontWeight: FontWeight.w900,
+                                          letterSpacing: 1.5,
+                                          color: Color(0xFF065F46),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                            ],
+                          ),
+
+                          const SizedBox(height: 12),
+
+                          // Compact Delivery Partner Bar with 1-tap Call button
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFF8FAFC),
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border.all(color: const Color(0xFFE2E8F0)),
+                            ),
+                            child: Row(
+                              children: [
+                                Container(
+                                  width: 40,
+                                  height: 40,
+                                  decoration: const BoxDecoration(
+                                    color: Color(0xFFECFDF5),
+                                    shape: BoxShape.circle,
+                                  ),
+                                  child: const Icon(
+                                    Icons.delivery_dining_rounded,
+                                    color: Color(0xFF00875A),
+                                    size: 22,
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        partnerName,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          fontSize: 13.5,
+                                          fontWeight: FontWeight.w800,
+                                          color: Color(0xFF0F172A),
+                                        ),
+                                      ),
+                                      Text(
+                                        partnerPhone.isNotEmpty
+                                            ? 'Delivery Partner • Verified'
+                                            : 'Will call once picked up from store',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          fontSize: 11.5,
+                                          color: Color(0xFF64748B),
+                                          fontWeight: FontWeight.w500,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                if (partnerPhone.isNotEmpty)
+                                  Material(
+                                    color: const Color(0xFF00875A),
+                                    borderRadius: BorderRadius.circular(10),
+                                    child: InkWell(
+                                      borderRadius: BorderRadius.circular(10),
+                                      onTap: () => _makePhoneCall(partnerPhone),
+                                      child: const Padding(
+                                        padding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                                        child: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            Icon(Icons.call_rounded, color: Colors.white, size: 15),
+                                            SizedBox(width: 4),
+                                            Text(
+                                              'Call',
+                                              style: TextStyle(
+                                                color: Colors.white,
+                                                fontSize: 12,
+                                                fontWeight: FontWeight.w800,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+
+                          const SizedBox(height: 16),
+
+                          // Full 5-Step Status Stepper & Cancel button
+                          OrderStatusStepperCard(
+                            model: model,
+                            onCancelTap: _isCancelling ? null : _confirmAndCancelOrder,
+                          ),
+                          const SizedBox(height: 16),
+
+                          // Real-time Timeline
+                          OrderTimelineCard(
+                            timeline: model.timeline,
+                            isCancelled: model.isCancelled,
+                          ),
+                          const SizedBox(height: 16),
+
+                          // Items Ordered, Bill Summary & Address
+                          OrderItemsAndBillSection(model: model),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+              ],
             );
           },
         ),

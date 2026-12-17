@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
 import 'package:http/http.dart' as http;
@@ -10,11 +11,13 @@ import '../../models/order_tracking_model.dart';
 class LiveTrackingMapCard extends StatefulWidget {
   final OrderTrackingModel model;
   final Future<void> Function(String phoneNumber) onCallPartner;
+  final bool fullScreenMode;
 
   const LiveTrackingMapCard({
     super.key,
     required this.model,
     required this.onCallPartner,
+    this.fullScreenMode = false,
   });
 
   @override
@@ -40,6 +43,7 @@ class _LiveTrackingMapCardState extends State<LiveTrackingMapCard>
   LatLng? _lastRoutedPartnerLatLng;
   bool _isFetchingRoute = false;
   bool _routeInitialLoadDone = false;
+  Timer? _routeSafetyTimer;
   double? _osrmDistanceKm;
   int? _osrmDurationMins;
 
@@ -78,6 +82,13 @@ class _LiveTrackingMapCardState extends State<LiveTrackingMapCard>
     )..repeat(reverse: true);
 
     // After first frame, fit all 3 route points & fetch real road route
+    // Guarantee loading overlay always clears within 3.5s even on slow/offline OSRM
+    _routeSafetyTimer = Timer(const Duration(milliseconds: 3500), () {
+      if (!_routeInitialLoadDone && mounted) {
+        setState(() => _routeInitialLoadDone = true);
+      }
+    });
+
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _fitAllRouteBounds();
       _fetchRealRoadRoute(
@@ -90,6 +101,7 @@ class _LiveTrackingMapCardState extends State<LiveTrackingMapCard>
   @override
   void dispose() {
     _bikeAnimController.dispose();
+    _routeSafetyTimer?.cancel();
     _pulseController.dispose();
     super.dispose();
   }
@@ -151,7 +163,9 @@ class _LiveTrackingMapCardState extends State<LiveTrackingMapCard>
       _mapController.fitCamera(
         CameraFit.bounds(
           bounds: bounds,
-          padding: const EdgeInsets.symmetric(horizontal: 45, vertical: 35),
+          padding: widget.fullScreenMode
+              ? const EdgeInsets.fromLTRB(48, 100, 48, 220)
+              : const EdgeInsets.symmetric(horizontal: 45, vertical: 35),
         ),
       );
     } catch (_) {}
@@ -228,6 +242,9 @@ class _LiveTrackingMapCardState extends State<LiveTrackingMapCard>
     if (_isFetchingRoute) return;
     if ((from.latitude - to.latitude).abs() < 0.00005 &&
         (from.longitude - to.longitude).abs() < 0.00005) {
+      if (!_routeInitialLoadDone && mounted) {
+        setState(() => _routeInitialLoadDone = true);
+      }
       return;
     }
     _isFetchingRoute = true;
@@ -455,6 +472,151 @@ class _LiveTrackingMapCardState extends State<LiveTrackingMapCard>
         ),
       ),
     );
+
+    final Widget fullScreenMap = FlutterMap(
+      mapController: _mapController,
+      options: MapOptions(
+        initialCenter: model.partnerLatLng,
+        initialZoom: _currentZoom,
+        minZoom: 3.0,
+        maxZoom: 19.0,
+        onPositionChanged: (pos, hasGesture) {
+          if (hasGesture && _autoFollow) {
+            setState(() => _autoFollow = false);
+          }
+        },
+      ),
+      children: [
+        TileLayer(
+          urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+          fallbackUrl: 'https://basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png',
+          userAgentPackageName: 'com.flash2mart.customer',
+          maxZoom: 19,
+        ),
+        if (_osrmRoutePoints.length >= 2)
+          PolylineLayer(
+            polylines: [
+              Polyline(
+                points: _osrmRoutePoints,
+                color: const Color(0x2E2563EB),
+                strokeWidth: 6.5,
+              ),
+              Polyline(
+                points: _osrmRoutePoints,
+                color: const Color(0xFF2563EB),
+                strokeWidth: 3.5,
+              ),
+            ],
+          )
+        else if (_routeInitialLoadDone)
+          PolylineLayer(
+            polylines: [
+              Polyline(
+                points: model.fullRoutePolyline,
+                color: const Color(0xFF2563EB),
+                strokeWidth: 2.8,
+              ),
+            ],
+          ),
+        MarkerLayer(markers: markers),
+      ],
+    );
+
+    if (widget.fullScreenMode) {
+      return Stack(
+        fit: StackFit.expand,
+        children: [
+          fullScreenMap,
+          if (!_routeInitialLoadDone)
+            Positioned.fill(
+              child: IgnorePointer(
+                child: Container(
+                  color: const Color(0x99FFFFFF),
+                  alignment: const Alignment(0, -0.18),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(14),
+                      boxShadow: const [
+                        BoxShadow(color: Color(0x1A000000), blurRadius: 12),
+                      ],
+                    ),
+                    child: const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2.3,
+                            color: Color(0xFF00875A),
+                          ),
+                        ),
+                        SizedBox(width: 10),
+                        Text(
+                          'Loading live road route...',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w700,
+                            color: Color(0xFF0F172A),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          if (_routeInitialLoadDone && _osrmDurationMins != null && !model.isDelivered)
+            Positioned(
+              top: MediaQuery.of(context).padding.top + 66,
+              right: 14,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF0F172A).withValues(alpha: 0.9),
+                  borderRadius: BorderRadius.circular(999),
+                  boxShadow: const [BoxShadow(color: Color(0x26000000), blurRadius: 8)],
+                ),
+                child: Text(
+                  '~$_osrmDurationMins min • ${(_osrmDistanceKm ?? model.totalRouteDistanceKm).toStringAsFixed(1)} km',
+                  style: const TextStyle(color: Colors.white, fontSize: 11.5, fontWeight: FontWeight.w700),
+                ),
+              ),
+            ),
+          // Floating Fit Route & Follow Rider buttons right above bottom sheet
+          Positioned(
+            right: 14,
+            bottom: MediaQuery.of(context).size.height * 0.37,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                FloatingActionButton.small(
+                  heroTag: 'track_fit_route_fab',
+                  backgroundColor: Colors.white,
+                  foregroundColor: const Color(0xFF2563EB),
+                  elevation: 3,
+                  tooltip: 'Fit Route',
+                  onPressed: _fitAllRouteBounds,
+                  child: const Icon(Icons.alt_route_rounded, size: 19),
+                ),
+                const SizedBox(height: 8),
+                FloatingActionButton.small(
+                  heroTag: 'track_recenter_fab',
+                  backgroundColor: Colors.white,
+                  foregroundColor: _autoFollow ? const Color(0xFF00875A) : const Color(0xFF475569),
+                  elevation: 3,
+                  tooltip: 'Follow Rider',
+                  onPressed: _recenterPartner,
+                  child: const Icon(Icons.my_location_rounded, size: 19),
+                ),
+              ],
+            ),
+          ),
+        ],
+      );
+    }
 
     return Container(
       decoration: BoxDecoration(
