@@ -115,15 +115,7 @@ class _SplashScreenState extends State<SplashScreen>
 
     _updateStep(0.32, 'Finding your delivery address...');
 
-    // 1. Saved Firestore address + full GPS address (Door No, Area, City, Pincode)
-    final savedAddrFuture = AppPreloadCache.preloadCustomerProfile().then((addr) {
-      if (!mounted || addr == null || addr.trim().isEmpty) return;
-      setState(() {
-        _fullAddress = addr;
-        _locationReady = true;
-      });
-    });
-
+    // 1. Always fetch fresh live GPS full address (Door No, Street, Area, City, Pincode)
     final gpsAddrFuture = AppPreloadCache.resolveLocation().then((addr) {
       if (!mounted) return;
       setState(() {
@@ -147,7 +139,6 @@ class _SplashScreenState extends State<SplashScreen>
     // Smart wait: exits immediately when ready (fast net ~2-3s), max cap 9s
     await Future.wait([
       minDelay,
-      savedAddrFuture,
       gpsAddrFuture,
       catalogFuture,
     ]).timeout(const Duration(seconds: 9), onTimeout: () => const []);

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -8,6 +9,7 @@ import 'package:provider/provider.dart';
 
 import '../models/cart_item_model.dart';
 import '../providers/cart_provider.dart';
+import '../services/app_preload_cache.dart';
 import '../services/order_sound_service.dart';
 import '../widgets/checkout/checkout_promo_and_bill_widgets.dart';
 import 'order_success_screen.dart';
@@ -40,6 +42,12 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   double? _resolvedLat;
   double? _resolvedLng;
 
+  // Prefetched merchant metadata so Place Order submits with 1 single write
+  String _prefetchedMerchantId = '';
+  String _prefetchedStoreName = '';
+  GeoPoint? _prefetchedStoreGeoPoint;
+  bool _merchantPrefetched = false;
+
   final TextEditingController _instructionController = TextEditingController();
   final ScrollController _scrollController =
       ScrollController(keepScrollOffset: true);
@@ -47,10 +55,13 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   @override
   void initState() {
     super.initState();
-    _resolvedLat = widget.customerLat;
-    _resolvedLng = widget.customerLng;
+    _resolvedLat = widget.customerLat ?? AppPreloadCache.lat;
+    _resolvedLng = widget.customerLng ?? AppPreloadCache.lng;
     _ensureLiveCustomerCoordinates();
     _loadLivePricingConfig();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _prefetchMerchantForCart();
+    });
   }
 
   Future<void> _loadLivePricingConfig() async {
@@ -65,6 +76,95 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
         _cfgHandlingFee = (d['handlingFee'] is num) ? (d['handlingFee'] as num).toDouble() : 5.0;
         _cfgSurgeFee = surgeOn && (d['surgeFee'] is num) ? (d['surgeFee'] as num).toDouble() : 0.0;
       });
+    } catch (_) {}
+  }
+
+  Future<void> _prefetchMerchantForCart() async {
+    try {
+      final cart = Provider.of<CartProvider>(context, listen: false);
+      if (cart.items.isEmpty) return;
+
+      final String rawId = cart.items.values.first.id;
+      final String baseProductId =
+          rawId.contains('__') ? rawId.split('__').first : rawId;
+
+      String merchantId = '';
+      String storeName = '';
+
+      // 1. Instant lookup from AppPreloadCache.products (zero network delay!)
+      for (final doc in AppPreloadCache.products) {
+        if (doc.id == baseProductId || doc.id == rawId) {
+          final pData = doc.data() as Map<String, dynamic>?;
+          if (pData != null) {
+            merchantId = (pData['merchantId'] ??
+                    pData['merchantUid'] ??
+                    pData['vendorId'] ??
+                    '')
+                .toString();
+            storeName =
+                (pData['storeName'] ?? pData['shopName'] ?? '').toString();
+          }
+          break;
+        }
+      }
+
+      // 2. Fallback Firestore read only if not found in cache
+      if (merchantId.isEmpty) {
+        final productDoc = await FirebaseFirestore.instance
+            .collection('products')
+            .doc(baseProductId)
+            .get()
+            .timeout(const Duration(seconds: 3));
+        if (productDoc.exists && productDoc.data() != null) {
+          final pData = productDoc.data()!;
+          merchantId = (pData['merchantId'] ??
+                  pData['merchantUid'] ??
+                  pData['vendorId'] ??
+                  '')
+              .toString();
+          if (storeName.isEmpty) {
+            storeName =
+                (pData['storeName'] ?? pData['shopName'] ?? '').toString();
+          }
+        }
+      }
+
+      GeoPoint? storeGeo;
+      if (merchantId.isNotEmpty) {
+        final merchantDoc = await FirebaseFirestore.instance
+            .collection('merchants')
+            .doc(merchantId)
+            .get()
+            .timeout(const Duration(seconds: 3));
+        if (merchantDoc.exists && merchantDoc.data() != null) {
+          final mData = merchantDoc.data()!;
+          if (storeName.isEmpty) {
+            storeName = (mData['storeName'] ??
+                    mData['shopName'] ??
+                    mData['name'] ??
+                    mData['businessName'] ??
+                    '')
+                .toString();
+          }
+          final dynamic rawStoreLoc = mData['storeLocation'] ??
+              mData['location'] ??
+              mData['merchantLocation'];
+          if (rawStoreLoc is GeoPoint) {
+            storeGeo = rawStoreLoc;
+          } else if ((mData['storeLat'] ?? mData['latitude']) is num &&
+              (mData['storeLng'] ?? mData['longitude']) is num) {
+            storeGeo = GeoPoint(
+              ((mData['storeLat'] ?? mData['latitude']) as num).toDouble(),
+              ((mData['storeLng'] ?? mData['longitude']) as num).toDouble(),
+            );
+          }
+        }
+      }
+
+      _prefetchedMerchantId = merchantId;
+      _prefetchedStoreName = storeName;
+      _prefetchedStoreGeoPoint = storeGeo;
+      _merchantPrefetched = true;
     } catch (_) {}
   }
 
@@ -187,11 +287,11 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     setState(() => _isPlacingOrder = true);
 
     try {
-      if (_resolvedLat == null || _resolvedLng == null) {
-        await _ensureLiveCustomerCoordinates();
-      }
-      final double finalLat = _resolvedLat ?? widget.customerLat ?? 14.4426;
-      final double finalLng = _resolvedLng ?? widget.customerLng ?? 79.9865;
+      // Use live coordinates already fetched (never block Place Order on GPS)
+      final double finalLat =
+          _resolvedLat ?? widget.customerLat ?? AppPreloadCache.lat ?? 14.4426;
+      final double finalLng =
+          _resolvedLng ?? widget.customerLng ?? AppPreloadCache.lng ?? 79.9865;
       final GeoPoint customerGeoPoint = GeoPoint(finalLat, finalLng);
       final String googleMapsPinUrl =
           'https://www.google.com/maps/dir/?api=1&destination=$finalLat,$finalLng';
@@ -209,63 +309,13 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       final String numericOrderId = _generateNumericOrderId();
       final String deliveryOtp = (1000 + Random().nextInt(9000)).toString();
 
-      String extractedMerchantId = '';
-      String extractedStoreName = '';
-      GeoPoint? storeGeoPoint;
-
-      if (cartProvider.items.isNotEmpty) {
-        final firstItem = cartProvider.items.values.first;
-        final String productId = firstItem.id;
-
-        try {
-          final productDoc = await FirebaseFirestore.instance
-              .collection('products')
-              .doc(productId)
-              .get();
-
-          if (productDoc.exists && productDoc.data() != null) {
-            final pData = productDoc.data()!;
-            extractedMerchantId = (pData['merchantId'] ??
-                    pData['merchantUid'] ??
-                    pData['vendorId'] ??
-                    '')
-                .toString();
-            extractedStoreName =
-                (pData['storeName'] ?? pData['shopName'] ?? '').toString();
-          }
-
-          if (extractedMerchantId.isNotEmpty) {
-            final merchantDoc = await FirebaseFirestore.instance
-                .collection('merchants')
-                .doc(extractedMerchantId)
-                .get();
-            if (merchantDoc.exists && merchantDoc.data() != null) {
-              final mData = merchantDoc.data()!;
-              if (extractedStoreName.isEmpty) {
-                extractedStoreName = (mData['storeName'] ??
-                        mData['shopName'] ??
-                        mData['name'] ??
-                        mData['businessName'] ??
-                        '')
-                    .toString();
-              }
-              final dynamic rawStoreLoc =
-                  mData['storeLocation'] ?? mData['location'] ?? mData['merchantLocation'];
-              if (rawStoreLoc is GeoPoint) {
-                storeGeoPoint = rawStoreLoc;
-              } else if ((mData['storeLat'] ?? mData['latitude']) is num &&
-                  (mData['storeLng'] ?? mData['longitude']) is num) {
-                storeGeoPoint = GeoPoint(
-                  ((mData['storeLat'] ?? mData['latitude']) as num).toDouble(),
-                  ((mData['storeLng'] ?? mData['longitude']) as num).toDouble(),
-                );
-              }
-            }
-          }
-        } catch (e) {
-          debugPrint('Error fetching merchant details: $e');
-        }
+      if (!_merchantPrefetched && cartProvider.items.isNotEmpty) {
+        await _prefetchMerchantForCart()
+            .timeout(const Duration(milliseconds: 2200), onTimeout: () {});
       }
+      final String extractedMerchantId = _prefetchedMerchantId;
+      final String extractedStoreName = _prefetchedStoreName;
+      final GeoPoint? storeGeoPoint = _prefetchedStoreGeoPoint;
 
       final orderItems = cartProvider.items.values.map((item) {
         return {
@@ -285,8 +335,9 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
           ? widget.selectedAddress!.trim()
           : 'Standard Doorstep Delivery ($finalLat, $finalLng)';
 
-      try {
-        await FirebaseFirestore.instance
+      // Fire-and-forget customer profile update so Place Order isn't blocked
+      unawaited(
+        FirebaseFirestore.instance
             .collection('customers')
             .doc(currentUser.uid)
             .set({
@@ -298,8 +349,8 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
           'customerLng': finalLng,
           'googleMapsUrl': googleMapsPinUrl,
           'lastOrderAt': FieldValue.serverTimestamp(),
-        }, SetOptions(merge: true));
-      } catch (_) {}
+        }, SetOptions(merge: true)).catchError((_) {}),
+      );
 
       await FirebaseFirestore.instance
           .collection('orders')
@@ -354,7 +405,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
         ],
       });
 
-      await OrderSoundService.playOrderPlacedSound();
+      unawaited(OrderSoundService.playOrderPlacedSound().catchError((_) {}));
 
       cartProvider.clearCart();
 

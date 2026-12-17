@@ -256,11 +256,10 @@ class _HomeScreenState extends State<HomeScreen> {
         final String fullAddress = addressParts.join(', ');
 
         final String resolvedAddr =
-            (AppPreloadCache.addressIsSaved &&
-                    (AppPreloadCache.address ?? '').trim().isNotEmpty)
-                ? AppPreloadCache.address!.trim()
-                : (fullAddress.isNotEmpty ? fullAddress : 'Location Detected');
+            fullAddress.isNotEmpty ? fullAddress : 'Location Detected';
         AppPreloadCache.address = resolvedAddr;
+        AppPreloadCache.lat = position.latitude;
+        AppPreloadCache.lng = position.longitude;
         setState(() {
           _currentAddress = resolvedAddr;
           _addressEditController.text = _currentAddress;
@@ -433,7 +432,6 @@ class _HomeScreenState extends State<HomeScreen> {
                     final String typed = _addressEditController.text.trim();
                     if (typed.isNotEmpty) {
                       AppPreloadCache.address = typed;
-                      AppPreloadCache.addressIsSaved = true;
                       setState(() {
                         _currentAddress = typed;
                       });

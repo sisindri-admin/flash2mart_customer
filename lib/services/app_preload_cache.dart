@@ -1,61 +1,22 @@
 import 'dart:convert';
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:geocoding/geocoding.dart';
 import 'package:geolocator/geolocator.dart';
 
 /// Shared in-memory preload cache populated during SplashScreen
 /// so HomeScreen & Explore screens render products, categories,
-/// banners & full delivery address on frame 1 with zero delay.
+/// banners & fresh live GPS address on frame 1 with zero delay.
 class AppPreloadCache {
   static List<QueryDocumentSnapshot> products = const [];
   static List<QueryDocumentSnapshot> categories = const [];
   static List<QueryDocumentSnapshot> banners = const [];
   static List<QueryDocumentSnapshot> offers = const [];
-  static Map<String, dynamic>? customerProfile;
 
   static String? address;
-  static bool addressIsSaved = false;
   static double? lat;
   static double? lng;
   static bool catalogLoaded = false;
-
-  /// Loads saved customer profile & exact Door No / Area address from Firestore.
-  static Future<String?> preloadCustomerProfile() async {
-    try {
-      final User? user = FirebaseAuth.instance.currentUser;
-      if (user == null) return null;
-
-      final doc = await FirebaseFirestore.instance
-          .collection('customers')
-          .doc(user.uid)
-          .get()
-          .timeout(const Duration(seconds: 5));
-
-      if (!doc.exists || doc.data() == null) return null;
-      final data = doc.data()!;
-      customerProfile = data;
-
-      final savedAddr = (data['address'] ?? '').toString().trim();
-      final savedLat = data['latitude'] ?? data['customerLat'];
-      final savedLng = data['longitude'] ?? data['customerLng'];
-      if (savedLat is num) lat = savedLat.toDouble();
-      if (savedLng is num) lng = savedLng.toDouble();
-
-      if (savedAddr.isNotEmpty &&
-          savedAddr != 'Fetch Live Location...' &&
-          savedAddr != 'Location Detected' &&
-          savedAddr != 'GPS Off - Select Manually') {
-        address = savedAddr;
-        addressIsSaved = true;
-        return savedAddr;
-      }
-      return null;
-    } catch (_) {
-      return null;
-    }
-  }
 
   /// Loads products, categories, banners & offers in parallel.
   /// Exits immediately as soon as Firestore responds (hard cap: [timeout]).
@@ -94,8 +55,9 @@ class AppPreloadCache {
     } catch (_) {}
   }
 
-  /// Resolves full GPS address (Door No/Street, Area/SubLocality, City, Pincode).
-  /// Preserves saved Firestore address when already present.
+  /// Always fetches a fresh live GPS position and full address
+  /// (Door No/Street, Area/SubLocality, City, Pincode) on every app open.
+  /// Uses last known position only as a fallback if live GPS times out.
   static Future<String?> resolveLocation({
     bool promptServiceIfOff = false,
   }) async {
@@ -106,7 +68,7 @@ class AppPreloadCache {
         await Future.delayed(const Duration(milliseconds: 500));
         serviceEnabled = await Geolocator.isLocationServiceEnabled();
       }
-      if (!serviceEnabled) return address;
+      if (!serviceEnabled) return null;
 
       LocationPermission perm = await Geolocator.checkPermission();
       if (perm == LocationPermission.denied) {
@@ -114,24 +76,25 @@ class AppPreloadCache {
       }
       if (perm == LocationPermission.denied ||
           perm == LocationPermission.deniedForever) {
-        return address;
+        return null;
       }
 
-      Position? pos = await Geolocator.getLastKnownPosition();
-      pos ??= await Geolocator.getCurrentPosition(
-        locationSettings: const LocationSettings(
-          accuracy: LocationAccuracy.medium,
-          timeLimit: Duration(seconds: 5),
-        ),
-      );
+      Position? pos;
+      try {
+        pos = await Geolocator.getCurrentPosition(
+          locationSettings: const LocationSettings(
+            accuracy: LocationAccuracy.high,
+            timeLimit: Duration(seconds: 4),
+          ),
+        );
+      } catch (_) {
+        pos = await Geolocator.getLastKnownPosition();
+      }
+
+      if (pos == null) return null;
 
       lat = pos.latitude;
       lng = pos.longitude;
-
-      // If user already has a saved full Door No + Area address, keep it intact
-      if (addressIsSaved && (address ?? '').trim().isNotEmpty) {
-        return address;
-      }
 
       try {
         final placemarks =
@@ -159,7 +122,7 @@ class AppPreloadCache {
           }
         }
       } catch (_) {
-        address ??=
+        address =
             '${pos.latitude.toStringAsFixed(4)}, ${pos.longitude.toStringAsFixed(4)}';
       }
       return address;
