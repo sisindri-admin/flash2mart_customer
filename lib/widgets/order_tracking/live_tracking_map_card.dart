@@ -1,4 +1,6 @@
+import 'dart:convert';
 import 'dart:math' as math;
+import 'package:http/http.dart' as http;
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
@@ -20,7 +22,7 @@ class LiveTrackingMapCard extends StatefulWidget {
 }
 
 class _LiveTrackingMapCardState extends State<LiveTrackingMapCard>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   final MapController _mapController = MapController();
   bool _autoFollow = true;
   double _currentZoom = 14.2;
@@ -32,6 +34,11 @@ class _LiveTrackingMapCardState extends State<LiveTrackingMapCard>
   double _fromHeading = 0.0;
   double _toHeading = 0.0;
   double _animatedHeading = 0.0;
+
+  late final AnimationController _pulseController;
+  List<LatLng> _osrmRoutePoints = const [];
+  LatLng? _lastRoutedPartnerLatLng;
+  bool _isFetchingRoute = false;
 
   @override
   void initState() {
@@ -62,15 +69,25 @@ class _LiveTrackingMapCardState extends State<LiveTrackingMapCard>
         });
       });
 
-    // After first frame, fit all 3 route points so user immediately sees Partner, Mart, and Customer Pin
+    _pulseController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1600),
+    )..repeat(reverse: true);
+
+    // After first frame, fit all 3 route points & fetch real road route
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _fitAllRouteBounds();
+      _fetchRealRoadRoute(
+        widget.model.partnerLatLng,
+        widget.model.customerLatLng,
+      );
     });
   }
 
   @override
   void dispose() {
     _bikeAnimController.dispose();
+    _pulseController.dispose();
     super.dispose();
   }
 
@@ -86,10 +103,23 @@ class _LiveTrackingMapCardState extends State<LiveTrackingMapCard>
       _fromPartnerLatLng = _animatedPartnerLatLng;
       _toPartnerLatLng = widget.model.partnerLatLng;
       _fromHeading = _animatedHeading;
-      _toHeading = widget.model.vehicleHeading;
+      final roadBearing = _computeRoadHeading(
+        _fromPartnerLatLng,
+        _toPartnerLatLng,
+      );
+      _toHeading = roadBearing ?? widget.model.vehicleHeading;
       _bikeAnimController
         ..reset()
         ..forward();
+
+      // Re-fetch real road polyline when rider moves > ~25m
+      if (_shouldRefetchRoute(widget.model.partnerLatLng)) {
+        _fetchRealRoadRoute(
+          widget.model.partnerLatLng,
+          widget.model.customerLatLng,
+        );
+      }
+
       if (_autoFollow) {
         try {
           _mapController.move(widget.model.partnerLatLng, _currentZoom);
@@ -140,6 +170,106 @@ class _LiveTrackingMapCardState extends State<LiveTrackingMapCard>
     try {
       _mapController.move(_mapController.camera.center, _currentZoom);
     } catch (_) {}
+  }
+
+  double _bearingDegrees(LatLng from, LatLng to) {
+    final lat1 = from.latitude * math.pi / 180.0;
+    final lat2 = to.latitude * math.pi / 180.0;
+    final dLng = (to.longitude - from.longitude) * math.pi / 180.0;
+    final y = math.sin(dLng) * math.cos(lat2);
+    final x = math.cos(lat1) * math.sin(lat2) -
+        math.sin(lat1) * math.cos(lat2) * math.cos(dLng);
+    final deg = (math.atan2(y, x) * 180.0 / math.pi + 360.0) % 360.0;
+    return deg;
+  }
+
+  double? _computeRoadHeading(LatLng from, LatLng to) {
+    if (_osrmRoutePoints.length >= 2) {
+      // Face toward the next segment ahead along the real road route
+      int closestIdx = 0;
+      double bestDist = double.infinity;
+      for (int i = 0; i < _osrmRoutePoints.length; i++) {
+        final dLat = _osrmRoutePoints[i].latitude - to.latitude;
+        final dLng = _osrmRoutePoints[i].longitude - to.longitude;
+        final d2 = dLat * dLat + dLng * dLng;
+        if (d2 < bestDist) {
+          bestDist = d2;
+          closestIdx = i;
+        }
+      }
+      final nextIdx = (closestIdx + 1 < _osrmRoutePoints.length)
+          ? closestIdx + 1
+          : closestIdx;
+      if (nextIdx != closestIdx) {
+        return _bearingDegrees(
+          _osrmRoutePoints[closestIdx],
+          _osrmRoutePoints[nextIdx],
+        );
+      }
+    }
+    final dLat = (to.latitude - from.latitude).abs();
+    final dLng = (to.longitude - from.longitude).abs();
+    if (dLat < 0.00001 && dLng < 0.00001) return null;
+    return _bearingDegrees(from, to);
+  }
+
+  bool _shouldRefetchRoute(LatLng newPartner) {
+    if (_lastRoutedPartnerLatLng == null) return true;
+    const Distance dist = Distance();
+    return dist.as(LengthUnit.Meter, _lastRoutedPartnerLatLng!, newPartner) > 25;
+  }
+
+  /// Fetches real driving road route from free public OSRM API (₹0 cost)
+  /// so the rider glides naturally along actual streets & turns.
+  Future<void> _fetchRealRoadRoute(LatLng from, LatLng to) async {
+    if (_isFetchingRoute) return;
+    if ((from.latitude - to.latitude).abs() < 0.00005 &&
+        (from.longitude - to.longitude).abs() < 0.00005) {
+      return;
+    }
+    _isFetchingRoute = true;
+    _lastRoutedPartnerLatLng = from;
+    try {
+      final url = Uri.parse(
+        'https://router.project-osrm.org/route/v1/driving/'
+        '${from.longitude},${from.latitude};${to.longitude},${to.latitude}'
+        '?overview=full&geometries=geojson',
+      );
+      final resp = await http.get(
+        url,
+        headers: const {'User-Agent': 'Flash2MartCustomerApp/1.0'},
+      ).timeout(const Duration(seconds: 4));
+      if (resp.statusCode == 200) {
+        final data = jsonDecode(resp.body);
+        if (data is Map &&
+            data['routes'] is List &&
+            (data['routes'] as List).isNotEmpty) {
+          final coords = data['routes'][0]['geometry']['coordinates'];
+          if (coords is List && coords.length >= 2) {
+            final points = coords
+                .map<LatLng>((c) => LatLng(
+                      (c[1] as num).toDouble(),
+                      (c[0] as num).toDouble(),
+                    ))
+                .toList();
+            if (mounted) {
+              setState(() {
+                _osrmRoutePoints = points;
+                if (points.length >= 2) {
+                  _animatedHeading = _bearingDegrees(points[0], points[1]);
+                  _fromHeading = _animatedHeading;
+                  _toHeading = _animatedHeading;
+                }
+              });
+            }
+          }
+        }
+      }
+    } catch (_) {
+      // Silently falls back to straight GPS polyline when OSRM is slow/offline
+    } finally {
+      _isFetchingRoute = false;
+    }
   }
 
   String _formatLastUpdateLabel(DateTime? lastUpdate, bool hasLive) {
@@ -258,39 +388,55 @@ class _LiveTrackingMapCardState extends State<LiveTrackingMapCard>
       ),
     );
 
-    // 3. DELIVERY PARTNER BIKE PIN (Smoothly animated position & heading rotation)
+    // 3. DELIVERY PARTNER BIKE + RIDER + BAG PIN (Real road bearing & radar pulse)
     markers.add(
       Marker(
         point: _animatedPartnerLatLng,
-        width: 54,
-        height: 54,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
+        width: 68,
+        height: 68,
+        child: Stack(
+          alignment: Alignment.center,
           children: [
+            AnimatedBuilder(
+              animation: _pulseController,
+              builder: (context, _) {
+                final t = _pulseController.value;
+                final double size = 34 + (24 * t);
+                final double alpha = 0.28 * (1.0 - t);
+                return Container(
+                  width: size,
+                  height: size,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: const Color(0xFF00875A).withValues(alpha: alpha),
+                  ),
+                );
+              },
+            ),
             Transform.rotate(
               angle: (_animatedHeading * math.pi) / 180.0,
-              child: Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  gradient: const LinearGradient(
-                    colors: [Color(0xFF16A34A), Color(0xFF15803D)],
-                  ),
-                  shape: BoxShape.circle,
-                  border: Border.all(color: Colors.white, width: 2.5),
-                  boxShadow: const [
-                    BoxShadow(
-                      color: Color(0x4016A34A),
-                      blurRadius: 8,
-                      spreadRadius: 2,
+              child: Image.asset(
+                'assets/icon/delivery_rider_pin.png',
+                width: 48,
+                height: 48,
+                fit: BoxFit.contain,
+                filterQuality: FilterQuality.high,
+                errorBuilder: (context, error, stackTrace) {
+                  return Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF00875A),
+                      shape: BoxShape.circle,
+                      border: Border.all(color: Colors.white, width: 2),
                     ),
-                  ],
-                ),
-                child: const Icon(
-                  Icons.two_wheeler_rounded,
-                  color: Colors.white,
-                  size: 24,
-                ),
+                    child: const Icon(
+                      Icons.delivery_dining_rounded,
+                      color: Colors.white,
+                      size: 22,
+                    ),
+                  );
+                },
               ),
             ),
           ],
@@ -446,18 +592,22 @@ class _LiveTrackingMapCardState extends State<LiveTrackingMapCard>
                         maxZoom: 19,
                       ),
 
-                      // Blue Color Road Route Line
+                      // Blue Color Real Road Route Line (OSRM with GPS fallback)
                       PolylineLayer(
                         polylines: [
                           // Outer glow / casing
                           Polyline(
-                            points: model.fullRoutePolyline,
+                            points: _osrmRoutePoints.length >= 2
+                                ? _osrmRoutePoints
+                                : model.fullRoutePolyline,
                             color: const Color(0x332563EB),
                             strokeWidth: 8.5,
                           ),
                           // Main Blue Route Line
                           Polyline(
-                            points: model.fullRoutePolyline,
+                            points: _osrmRoutePoints.length >= 2
+                                ? _osrmRoutePoints
+                                : model.fullRoutePolyline,
                             color: const Color(0xFF2563EB),
                             strokeWidth: 4.5,
                           ),
