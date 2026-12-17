@@ -22,6 +22,7 @@ import '../widgets/product_card.dart';
 import 'checkout_screen.dart';
 import 'sub_category_explorer_screen.dart';
 import 'help_screen.dart';
+import 'location_map_picker_screen.dart';
 import 'my_orders_screen.dart';
 import 'profile_screen.dart';
 
@@ -229,34 +230,17 @@ class _HomeScreenState extends State<HomeScreen> {
       _currentLat = position.latitude;
       _currentLng = position.longitude;
 
-      List<Placemark> placemarks = await placemarkFromCoordinates(
+      final String? fullAddress =
+          await AppPreloadCache.reverseGeocodeFullAddress(
         position.latitude,
         position.longitude,
       );
 
-      if (placemarks.isNotEmpty && mounted) {
-        Placemark place = placemarks[0];
-        List<String> addressParts = [];
-
-        if (place.street != null && place.street!.isNotEmpty) {
-          addressParts.add(place.street!);
-        }
-        if (place.subLocality != null &&
-            place.subLocality!.isNotEmpty &&
-            place.subLocality != place.street) {
-          addressParts.add(place.subLocality!);
-        }
-        if (place.locality != null && place.locality!.isNotEmpty) {
-          addressParts.add(place.locality!);
-        }
-        if (place.postalCode != null && place.postalCode!.isNotEmpty) {
-          addressParts.add(place.postalCode!);
-        }
-
-        final String fullAddress = addressParts.join(', ');
-
+      if (mounted) {
         final String resolvedAddr =
-            fullAddress.isNotEmpty ? fullAddress : 'Location Detected';
+            (fullAddress != null && fullAddress.trim().isNotEmpty)
+                ? fullAddress.trim()
+                : 'Location Detected';
         AppPreloadCache.address = resolvedAddr;
         AppPreloadCache.lat = position.latitude;
         AppPreloadCache.lng = position.longitude;
@@ -354,6 +338,79 @@ class _HomeScreenState extends State<HomeScreen> {
                             style: TextStyle(fontSize: 11, color: Colors.grey),
                           ),
                         ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 10),
+              InkWell(
+                onTap: () async {
+                  final nav = Navigator.of(context);
+                  nav.pop();
+                  final result = await nav.push<LocationMapPickerResult>(
+                    MaterialPageRoute(
+                      builder: (_) => LocationMapPickerScreen(
+                        initialLat: _currentLat ?? AppPreloadCache.lat ?? 14.4426,
+                        initialLng: _currentLng ?? AppPreloadCache.lng ?? 79.9865,
+                        initialAddress: _currentAddress,
+                      ),
+                    ),
+                  );
+                  if (result != null && mounted) {
+                    AppPreloadCache.address = result.address;
+                    AppPreloadCache.lat = result.latitude;
+                    AppPreloadCache.lng = result.longitude;
+                    setState(() {
+                      _currentAddress = result.address;
+                      _currentLat = result.latitude;
+                      _currentLng = result.longitude;
+                      _addressEditController.text = result.address;
+                    });
+                    _saveUserLiveCoordinatesToFirestore(
+                      result.latitude,
+                      result.longitude,
+                      result.address,
+                    );
+                  }
+                },
+                borderRadius: BorderRadius.circular(12),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    vertical: 12,
+                    horizontal: 12,
+                  ),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF0FDF4),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: const Color(0xFFBBF7D0)),
+                  ),
+                  child: const Row(
+                    children: [
+                      Icon(Icons.map_rounded, color: Color(0xFF00875A)),
+                      SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Pin Exact Location on Map',
+                              style: TextStyle(
+                                fontWeight: FontWeight.bold,
+                                color: Color(0xFF00875A),
+                              ),
+                            ),
+                            Text(
+                              'Drag pin to your doorstep like Swiggy (Free Map)',
+                              style: TextStyle(fontSize: 11, color: Colors.grey),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Icon(
+                        Icons.arrow_forward_ios_rounded,
+                        size: 14,
+                        color: Color(0xFF00875A),
                       ),
                     ],
                   ),
