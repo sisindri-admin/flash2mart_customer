@@ -13,45 +13,65 @@ class SplashScreen extends StatefulWidget {
   State<SplashScreen> createState() => _SplashScreenState();
 }
 
-class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderStateMixin {
+class _SplashScreenState extends State<SplashScreen>
+    with SingleTickerProviderStateMixin {
   late AnimationController _controller;
   late Animation<double> _fadeAnimation;
-  String _locationLabel = 'Detecting your location...';
+
+  String _fullAddress = 'Finding your delivery address...';
   bool _locationReady = false;
+  String _statusText = 'Finding your delivery address...';
+  double _progress = 0.2;
 
   @override
   void initState() {
     super.initState();
     _controller = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 800),
+      duration: const Duration(milliseconds: 700),
     );
     _fadeAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(
-      CurvedAnimation(parent: _controller, curve: Curves.easeIn),
+      CurvedAnimation(parent: _controller, curve: Curves.easeOutCubic),
     );
     _controller.forward();
     _bootApp();
   }
 
-  Future<void> _bootApp() async {
-    final minDelay = Future.delayed(const Duration(milliseconds: 1600));
+  void _updateStep(double value, String label) {
+    if (!mounted) return;
+    setState(() {
+      if (value > _progress) _progress = value;
+      _statusText = label;
+    });
+  }
 
-    // Check if device GPS is OFF and prompt user cleanly if needed
-    bool serviceOn = false;
+  Future<void> _bootApp() async {
+    final minDelay = Future.delayed(const Duration(milliseconds: 1800));
+
+    // Check if device GPS is OFF and prompt cleanly
     try {
-      serviceOn = await Geolocator.isLocationServiceEnabled();
+      final serviceOn = await Geolocator.isLocationServiceEnabled();
       if (!serviceOn && mounted) {
         final turnOn = await showDialog<bool>(
           context: context,
           barrierDismissible: true,
           builder: (dCtx) => AlertDialog(
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(18),
+            ),
             title: const Row(
               children: [
-                Icon(Icons.rocket_launch_rounded, color: Color(0xFF00875A), size: 22),
+                Icon(
+                  Icons.rocket_launch_rounded,
+                  color: Color(0xFF00875A),
+                  size: 22,
+                ),
                 SizedBox(width: 8),
                 Expanded(
-                  child: Text('Turn On Location', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
+                  child: Text(
+                    'Turn On Location',
+                    style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+                  ),
                 ),
               ],
             ),
@@ -62,16 +82,27 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(dCtx, false),
-                child: const Text('SKIP', style: TextStyle(color: Color(0xFF64748B), fontWeight: FontWeight.w700)),
+                child: const Text(
+                  'SKIP',
+                  style: TextStyle(
+                    color: Color(0xFF64748B),
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
               ),
               ElevatedButton(
                 style: ElevatedButton.styleFrom(
                   backgroundColor: const Color(0xFF00875A),
                   foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
                 ),
                 onPressed: () => Navigator.pop(dCtx, true),
-                child: const Text('TURN ON GPS', style: TextStyle(fontWeight: FontWeight.w800)),
+                child: const Text(
+                  'TURN ON GPS',
+                  style: TextStyle(fontWeight: FontWeight.w800),
+                ),
               ),
             ],
           ),
@@ -82,36 +113,75 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
       }
     } catch (_) {}
 
-    // Run catalog preload + location permission/address fetch in parallel
-    final catalogFuture = AppPreloadCache.preloadCatalog();
-    final locationFuture = AppPreloadCache.resolveLocation().then((addr) {
+    _updateStep(0.32, 'Finding your delivery address...');
+
+    // 1. Saved Firestore address + full GPS address (Door No, Area, City, Pincode)
+    final savedAddrFuture = AppPreloadCache.preloadCustomerProfile().then((addr) {
+      if (!mounted || addr == null || addr.trim().isEmpty) return;
+      setState(() {
+        _fullAddress = addr;
+        _locationReady = true;
+      });
+    });
+
+    final gpsAddrFuture = AppPreloadCache.resolveLocation().then((addr) {
       if (!mounted) return;
       setState(() {
         if (addr != null && addr.trim().isNotEmpty) {
-          _locationLabel = addr;
+          _fullAddress = addr;
           _locationReady = true;
-        } else {
-          _locationLabel = 'Nellore, AP';
+        } else if (!_locationReady) {
+          _fullAddress = 'Nellore, Andhra Pradesh';
           _locationReady = true;
         }
       });
     });
 
+    // 2. Full catalog preload (products, categories, banners, offers)
+    final catalogFuture = AppPreloadCache.preloadCatalog(
+      timeout: const Duration(seconds: 9),
+    ).then((_) {
+      _updateStep(0.75, 'Preparing product photos...');
+    });
+
+    // Smart wait: exits immediately when ready (fast net ~2-3s), max cap 9s
     await Future.wait([
       minDelay,
+      savedAddrFuture,
+      gpsAddrFuture,
       catalogFuture,
-      locationFuture,
-    ]).timeout(const Duration(seconds: 4), onTimeout: () => const []);
+    ]).timeout(const Duration(seconds: 9), onTimeout: () => const []);
 
-    // Small pause if location just updated so user sees their resolved address briefly
-    await Future.delayed(const Duration(milliseconds: 350));
+    // 3. Pre-warm top product images into memory cache so HomeScreen is crisp on frame 1
+    if (mounted && AppPreloadCache.products.isNotEmpty) {
+      await AppPreloadCache.prewarmProductImages(context, maxImages: 8);
+    }
+
+    _updateStep(1.0, 'Almost ready!');
+    await Future.delayed(const Duration(milliseconds: 280));
 
     if (!mounted) return;
     final user = FirebaseAuth.instance.currentUser;
+    final Widget targetScreen =
+        user != null ? const HomeScreen() : const LoginScreen();
+
+    // Smooth PageRouteBuilder enabling Hero flight of the Deliver To address pill
     Navigator.pushReplacement(
       context,
-      MaterialPageRoute(
-        builder: (context) => user != null ? const HomeScreen() : const LoginScreen(),
+      PageRouteBuilder(
+        transitionDuration: const Duration(milliseconds: 700),
+        reverseTransitionDuration: const Duration(milliseconds: 400),
+        pageBuilder: (context, animation, secondaryAnimation) => targetScreen,
+        transitionsBuilder: (context, animation, secondaryAnimation, child) {
+          final curved = CurvedAnimation(
+            parent: animation,
+            curve: Curves.easeInOutCubic,
+          );
+          return FadeTransition(
+            opacity: curved,
+            child: child,
+          );
+        },
       ),
     );
   }
@@ -131,86 +201,171 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
           Center(
             child: FadeTransition(
               opacity: _fadeAnimation,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  // Rocket / Navigation Location Pill right above the Mart Logo
-                  AnimatedContainer(
-                    duration: const Duration(milliseconds: 300),
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-                    margin: const EdgeInsets.only(bottom: 18),
-                    decoration: BoxDecoration(
-                      color: _locationReady ? const Color(0xFFECFDF5) : const Color(0xFFF8FAFC),
-                      borderRadius: BorderRadius.circular(999),
-                      border: Border.all(
-                        color: _locationReady ? const Color(0xFFA7F3D0) : const Color(0xFFE2E8F0),
-                      ),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.near_me_rounded,
-                          size: 16,
-                          color: _locationReady ? const Color(0xFF00875A) : const Color(0xFF64748B),
-                        ),
-                        const SizedBox(width: 6),
-                        ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 230),
-                          child: Text(
-                            _locationLabel,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w800,
-                              color: _locationReady ? const Color(0xFF047857) : const Color(0xFF475569),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-
-                  // Flash2Mart App Icon
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(28),
-                    child: Image.asset(
-                      'assets/icon/app_icon.png',
-                      width: 136,
-                      height: 136,
-                      fit: BoxFit.cover,
-                      errorBuilder: (context, error, stackTrace) {
-                        return const Icon(
-                          Icons.electric_bolt_rounded,
-                          size: 96,
-                          color: Color(0xFF00875A),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 28),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    // Hero-tagged "Deliver to" full address pill flying to HomeScreen header
+                    Hero(
+                      tag: 'deliver_to_address_hero',
+                      flightShuttleBuilder: (
+                        flightContext,
+                        animation,
+                        flightDirection,
+                        fromHeroContext,
+                        toHeroContext,
+                      ) {
+                        return Material(
+                          type: MaterialType.transparency,
+                          child: toHeroContext.widget,
                         );
                       },
+                      child: Material(
+                        type: MaterialType.transparency,
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 350),
+                          constraints: const BoxConstraints(maxWidth: 320),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 10,
+                          ),
+                          margin: const EdgeInsets.only(bottom: 22),
+                          decoration: BoxDecoration(
+                            color: _locationReady
+                                ? const Color(0xFFECFDF5)
+                                : const Color(0xFFF8FAFC),
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(
+                              color: _locationReady
+                                  ? const Color(0xFFA7F3D0)
+                                  : const Color(0xFFE2E8F0),
+                            ),
+                            boxShadow: [
+                              BoxShadow(
+                                color: const Color(0xFF00875A)
+                                    .withValues(alpha: _locationReady ? 0.08 : 0.02),
+                                blurRadius: 12,
+                                offset: const Offset(0, 4),
+                              ),
+                            ],
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Padding(
+                                padding: const EdgeInsets.only(top: 2),
+                                child: Icon(
+                                  Icons.near_me_rounded,
+                                  size: 18,
+                                  color: _locationReady
+                                      ? const Color(0xFF00875A)
+                                      : const Color(0xFF64748B),
+                                ),
+                              ),
+                              const SizedBox(width: 9),
+                              Flexible(
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      'Deliver to',
+                                      style: TextStyle(
+                                        fontSize: 10.5,
+                                        fontWeight: FontWeight.w700,
+                                        letterSpacing: 0.3,
+                                        color: _locationReady
+                                            ? const Color(0xFF059669)
+                                            : const Color(0xFF64748B),
+                                      ),
+                                    ),
+                                    const SizedBox(height: 1),
+                                    Text(
+                                      _fullAddress,
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 12.5,
+                                        height: 1.25,
+                                        fontWeight: FontWeight.w700,
+                                        color: _locationReady
+                                            ? const Color(0xFF065F46)
+                                            : const Color(0xFF334155),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
                     ),
-                  ),
-                ],
+
+                    // Flash2Mart App Icon
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(28),
+                      child: Image.asset(
+                        'assets/icon/app_icon.png',
+                        width: 136,
+                        height: 136,
+                        fit: BoxFit.cover,
+                        errorBuilder: (context, error, stackTrace) {
+                          return const Icon(
+                            Icons.electric_bolt_rounded,
+                            size: 96,
+                            color: Color(0xFF00875A),
+                          );
+                        },
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
-          const Positioned(
+
+          // Live micro progress bar & step text
+          Positioned(
             bottom: 42,
-            left: 0,
-            right: 0,
+            left: 48,
+            right: 48,
             child: Column(
+              mainAxisSize: MainAxisSize.min,
               children: [
-                SizedBox(
-                  width: 24,
-                  height: 24,
-                  child: CircularProgressIndicator(
-                    color: Color(0xFF00875A),
-                    strokeWidth: 2.5,
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(999),
+                  child: TweenAnimationBuilder<double>(
+                    tween: Tween<double>(begin: 0.0, end: _progress),
+                    duration: const Duration(milliseconds: 350),
+                    curve: Curves.easeOutCubic,
+                    builder: (context, val, _) {
+                      return LinearProgressIndicator(
+                        value: val,
+                        minHeight: 4,
+                        backgroundColor: const Color(0xFFE2E8F0),
+                        valueColor: const AlwaysStoppedAnimation<Color>(
+                          Color(0xFF00875A),
+                        ),
+                      );
+                    },
                   ),
                 ),
-                SizedBox(height: 10),
-                Text(
-                  '⚡ Preparing fresh catalog & 15-min delivery...',
-                  style: TextStyle(color: Color(0xFF64748B), fontSize: 12.5, fontWeight: FontWeight.w600),
+                const SizedBox(height: 10),
+                AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 220),
+                  child: Text(
+                    _statusText,
+                    key: ValueKey(_statusText),
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      color: Color(0xFF64748B),
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
                 ),
               ],
             ),

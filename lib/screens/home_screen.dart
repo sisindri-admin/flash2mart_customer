@@ -162,7 +162,11 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _fetchLiveLocation() async {
-    if (mounted) {
+    final bool hasPreloadedAddress =
+        AppPreloadCache.address != null &&
+        AppPreloadCache.address!.trim().isNotEmpty &&
+        AppPreloadCache.address != 'Fetch Live Location...';
+    if (mounted && !hasPreloadedAddress) {
       setState(() => _isLoadingLocation = true);
     }
     try {
@@ -242,9 +246,14 @@ class _HomeScreenState extends State<HomeScreen> {
 
         final String fullAddress = addressParts.join(', ');
 
+        final String resolvedAddr =
+            (AppPreloadCache.addressIsSaved &&
+                    (AppPreloadCache.address ?? '').trim().isNotEmpty)
+                ? AppPreloadCache.address!.trim()
+                : (fullAddress.isNotEmpty ? fullAddress : 'Location Detected');
+        AppPreloadCache.address = resolvedAddr;
         setState(() {
-          _currentAddress =
-              fullAddress.isNotEmpty ? fullAddress : 'Location Detected';
+          _currentAddress = resolvedAddr;
           _addressEditController.text = _currentAddress;
           _isLoadingLocation = false;
         });
@@ -414,6 +423,8 @@ class _HomeScreenState extends State<HomeScreen> {
                   onPressed: () async {
                     final String typed = _addressEditController.text.trim();
                     if (typed.isNotEmpty) {
+                      AppPreloadCache.address = typed;
+                      AppPreloadCache.addressIsSaved = true;
                       setState(() {
                         _currentAddress = typed;
                       });
@@ -1829,35 +1840,42 @@ class _HomeScreenState extends State<HomeScreen> {
                       ],
                     ),
                     const SizedBox(height: 5),
-                    GestureDetector(
-                      onTap: _showLocationBottomSheet,
-                      child: Row(
-                        children: [
-                          const Icon(
-                            Icons.location_on,
-                            color: Colors.white70,
-                            size: 14,
-                          ),
-                          const SizedBox(width: 4),
-                          Expanded(
-                            child: Text(
-                              _isLoadingLocation
-                                  ? 'Detecting live GPS location...'
-                                  : _currentAddress,
-                              style: const TextStyle(
+                    Hero(
+                      tag: 'deliver_to_address_hero',
+                      child: Material(
+                        type: MaterialType.transparency,
+                        child: GestureDetector(
+                          onTap: _showLocationBottomSheet,
+                          child: Row(
+                            children: [
+                              const Icon(
+                                Icons.near_me_rounded,
                                 color: Colors.white,
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                                overflow: TextOverflow.ellipsis,
+                                size: 14,
                               ),
-                            ),
+                              const SizedBox(width: 4),
+                              Expanded(
+                                child: Text(
+                                  _isLoadingLocation
+                                      ? 'Finding delivery address...'
+                                      : 'Deliver to: $_currentAddress',
+                                  maxLines: 1,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              ),
+                              const Icon(
+                                Icons.keyboard_arrow_down,
+                                color: Colors.white70,
+                                size: 16,
+                              ),
+                            ],
                           ),
-                          const Icon(
-                            Icons.keyboard_arrow_down,
-                            color: Colors.white70,
-                            size: 16,
-                          ),
-                        ],
+                        ),
                       ),
                     ),
                   ],

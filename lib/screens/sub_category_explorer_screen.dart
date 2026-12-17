@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../providers/cart_provider.dart';
+import '../services/app_preload_cache.dart';
 import '../widgets/product_card.dart';
 import '../widgets/shimmer_skeleton_grid.dart';
 import '../widgets/home/home_trust_and_promo_widgets.dart';
@@ -264,18 +265,20 @@ class _SubCategoryExplorerScreenState extends State<SubCategoryExplorerScreen> {
                             .where('isApproved', isEqualTo: true)
                             .snapshots(),
                         builder: (context, snapshot) {
-                          if (snapshot.connectionState == ConnectionState.waiting) {
+                          final sourceDocs = (snapshot.hasData && snapshot.data!.docs.isNotEmpty)
+                              ? snapshot.data!.docs
+                              : AppPreloadCache.products;
+
+                          if (sourceDocs.isEmpty && snapshot.connectionState == ConnectionState.waiting) {
                             return const ShimmerProductSkeletonGrid(crossAxisCount: 2, itemCount: 6, childAspectRatio: 0.68);
                           }
 
-                          final allApproved = snapshot.hasData
-                              ? snapshot.data!.docs.where((doc) {
-                                  final d = doc.data() as Map<String, dynamic>;
-                                  final bool isApp = d['isApproved'] == true;
-                                  final String s = (d['status'] ?? d['approvalStatus'] ?? '').toString().toLowerCase();
-                                  return isApp && s != 'pending' && s != 'pending_approval' && s != 'rejected' && s != 'paused';
-                                }).toList()
-                              : <QueryDocumentSnapshot>[];
+                          final allApproved = sourceDocs.where((doc) {
+                            final d = doc.data() as Map<String, dynamic>;
+                            final bool isApp = d['isApproved'] == true;
+                            final String s = (d['status'] ?? d['approvalStatus'] ?? '').toString().toLowerCase();
+                            return isApp && s != 'pending' && s != 'pending_approval' && s != 'rejected' && s != 'paused';
+                          }).toList();
 
                           final filtered = allApproved.where((doc) {
                             final data = doc.data() as Map<String, dynamic>;
