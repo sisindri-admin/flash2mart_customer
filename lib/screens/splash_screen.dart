@@ -158,7 +158,7 @@ class _SplashScreenState extends State<SplashScreen>
     }
 
     _updateStep(1.0, 'Almost ready!');
-    await Future.delayed(const Duration(milliseconds: 280));
+    await Future.delayed(const Duration(milliseconds: 450));
 
     if (!mounted) return;
     final user = FirebaseAuth.instance.currentUser;
@@ -169,7 +169,7 @@ class _SplashScreenState extends State<SplashScreen>
     Navigator.pushReplacement(
       context,
       PageRouteBuilder(
-        transitionDuration: const Duration(milliseconds: 700),
+        transitionDuration: const Duration(milliseconds: 850),
         reverseTransitionDuration: const Duration(milliseconds: 400),
         pageBuilder: (context, animation, secondaryAnimation) => targetScreen,
         transitionsBuilder: (context, animation, secondaryAnimation, child) {
@@ -216,9 +216,65 @@ class _SplashScreenState extends State<SplashScreen>
                         fromHeroContext,
                         toHeroContext,
                       ) {
-                        return Material(
-                          type: MaterialType.transparency,
-                          child: toHeroContext.widget,
+                        final curved = CurvedAnimation(
+                          parent: animation,
+                          curve: Curves.easeInOutCubic,
+                        );
+                        return AnimatedBuilder(
+                          animation: curved,
+                          builder: (context, _) {
+                            final double t = curved.value;
+                            final double radius = 16.0 - (8.0 * t);
+                            final double shadowAlpha = 0.24 * (1.0 - (t * 0.65));
+                            final double scale = 1.0 + (0.04 * (1.0 - (2 * t - 1).abs()));
+                            return Transform.scale(
+                              scale: scale,
+                              child: Material(
+                                type: MaterialType.transparency,
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 8,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFF00875A),
+                                    borderRadius: BorderRadius.circular(radius),
+                                    boxShadow: [
+                                      BoxShadow(
+                                        color: const Color(0xFF00875A)
+                                            .withValues(alpha: shadowAlpha),
+                                        blurRadius: 16,
+                                        offset: const Offset(0, 6),
+                                      ),
+                                    ],
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      const Icon(
+                                        Icons.near_me_rounded,
+                                        color: Colors.white,
+                                        size: 16,
+                                      ),
+                                      const SizedBox(width: 6),
+                                      Flexible(
+                                        child: Text(
+                                          'Deliver to: $_fullAddress',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            color: Colors.white,
+                                            fontSize: 12.5,
+                                            fontWeight: FontWeight.w800,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            );
+                          },
                         );
                       },
                       child: Material(
