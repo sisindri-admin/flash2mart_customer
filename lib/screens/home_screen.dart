@@ -10,6 +10,7 @@ import 'package:provider/provider.dart';
 import '../providers/cart_provider.dart';
 import '../services/smart_recommendation_engine.dart';
 import '../services/app_preload_cache.dart';
+import '../services/app_update_service.dart';
 import '../widgets/ai_assistant_sheet.dart';
 import '../widgets/bottom_order_bar.dart';
 import '../widgets/custom_bottom_navbar.dart';
@@ -100,6 +101,9 @@ class _HomeScreenState extends State<HomeScreen> {
         .where('isApproved', isEqualTo: true)
         .snapshots();
     _fetchLiveLocation();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) AppUpdateService.checkForUpdate(context);
+    });
     _homeScrollController.addListener(_onHomeScroll);
     Future.delayed(const Duration(milliseconds: 780), () {
       if (!mounted) return;
