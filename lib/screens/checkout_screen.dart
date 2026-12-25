@@ -13,6 +13,7 @@ import '../services/app_preload_cache.dart';
 import '../services/order_sound_service.dart';
 import '../widgets/checkout/checkout_promo_and_bill_widgets.dart';
 import 'order_success_screen.dart';
+import 'upi_payment_screen.dart';
 
 class CheckoutScreen extends StatefulWidget {
   final String? selectedAddress;
@@ -270,7 +271,47 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     );
   }
 
-  Future<void> _placeOrder(CartProvider cartProvider) async {
+  Future<void> _handleCheckoutAction(
+    CartProvider cartProvider,
+    double grandTotal,
+  ) async {
+    if (cartProvider.items.isEmpty) return;
+
+    if (_selectedPaymentMethod == 'UPI') {
+      final result = await Navigator.of(context).push<UpiPaymentResult>(
+        MaterialPageRoute(
+          builder: (_) => UpiPaymentScreen(
+            amount: grandTotal,
+            itemCount: cartProvider.itemCount,
+          ),
+        ),
+      );
+      if (!mounted || result == null) return;
+
+      if (result.switchToCod) {
+        setState(() => _selectedPaymentMethod = 'COD');
+        await _placeOrder(cartProvider, overridePaymentMethod: 'COD');
+        return;
+      }
+
+      if (result.utrNumber.isNotEmpty) {
+        await _placeOrder(
+          cartProvider,
+          overridePaymentMethod: 'UPI',
+          utrNumber: result.utrNumber,
+        );
+      }
+      return;
+    }
+
+    await _placeOrder(cartProvider);
+  }
+
+  Future<void> _placeOrder(
+    CartProvider cartProvider, {
+    String? overridePaymentMethod,
+    String utrNumber = '',
+  }) async {
     if (cartProvider.items.isEmpty) return;
 
     final User? currentUser = FirebaseAuth.instance.currentUser;
@@ -387,8 +428,14 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
         'handlingFee': handlingFee,
         'grandTotal': grandTotal,
         'deliveryAddress': finalAddress,
-        'paymentMethod': _selectedPaymentMethod,
-        'paymentStatus': _selectedPaymentMethod == 'COD' ? 'Pending' : 'Paid',
+        'paymentMethod': overridePaymentMethod ?? _selectedPaymentMethod,
+        'paymentStatus':
+            (overridePaymentMethod ?? _selectedPaymentMethod) == 'COD'
+                ? 'Pending'
+                : 'Verification Pending',
+        if ((overridePaymentMethod ?? _selectedPaymentMethod) == 'UPI' &&
+            utrNumber.isNotEmpty)
+          'utrNumber': utrNumber,
         'orderStatus': 'Placed',
         'status': 'Placed',
         'currentStatus': 'Placed',
@@ -1205,7 +1252,10 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                           ),
                           onPressed: _isPlacingOrder
                               ? null
-                              : () => _placeOrder(cartProvider),
+                              : () => _handleCheckoutAction(
+                                    cartProvider,
+                                    grandTotal,
+                                  ),
                           child: _isPlacingOrder
                               ? const SizedBox(
                                   width: 24,
@@ -1215,12 +1265,14 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                                     strokeWidth: 2,
                                   ),
                                 )
-                              : const Text(
-                                  'PLACE ORDER',
-                                  style: TextStyle(
+                              : Text(
+                                  _selectedPaymentMethod == 'UPI'
+                                      ? 'PROCEED TO UPI PAYMENT'
+                                      : 'PLACE ORDER',
+                                  style: const TextStyle(
                                     color: Colors.white,
                                     fontWeight: FontWeight.bold,
-                                    fontSize: 15,
+                                    fontSize: 14.5,
                                   ),
                                 ),
                         ),
