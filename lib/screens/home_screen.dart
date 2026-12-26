@@ -91,7 +91,6 @@ class _HomeScreenState extends State<HomeScreen> {
   double? _currentLat = AppPreloadCache.lat;
   double? _currentLng = AppPreloadCache.lng;
   bool _isLoadingLocation = false;
-  bool _addressLandingPulse = false;
 
   @override
   void initState() {
@@ -100,19 +99,21 @@ class _HomeScreenState extends State<HomeScreen> {
         .collection('products')
         .where('isApproved', isEqualTo: true)
         .snapshots();
-    _fetchLiveLocation();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
+    final bool hasPreloadedAddr =
+        AppPreloadCache.address != null &&
+        AppPreloadCache.address!.trim().isNotEmpty &&
+        AppPreloadCache.address != 'Fetch Live Location...';
+    if (!hasPreloadedAddr) {
+      _fetchLiveLocation();
+    } else {
+      Future.delayed(const Duration(milliseconds: 650), () {
+        if (mounted) _fetchLiveLocation();
+      });
+    }
+    Future.delayed(const Duration(milliseconds: 600), () {
       if (mounted) AppUpdateService.checkForUpdate(context);
     });
     _homeScrollController.addListener(_onHomeScroll);
-    Future.delayed(const Duration(milliseconds: 780), () {
-      if (!mounted) return;
-      setState(() => _addressLandingPulse = true);
-      Future.delayed(const Duration(milliseconds: 420), () {
-        if (!mounted) return;
-        setState(() => _addressLandingPulse = false);
-      });
-    });
   }
 
   void _onHomeScroll() {
@@ -1914,59 +1915,34 @@ class _HomeScreenState extends State<HomeScreen> {
                         type: MaterialType.transparency,
                         child: GestureDetector(
                           onTap: _showLocationBottomSheet,
-                          child: TweenAnimationBuilder<double>(
-                            tween: Tween<double>(begin: -6.0, end: 0.0),
-                            duration: const Duration(milliseconds: 650),
-                            curve: Curves.easeOutBack,
-                            builder: (context, offsetY, child) {
-                              return Transform.translate(
-                                offset: Offset(0, offsetY),
-                                child: child,
-                              );
-                            },
-                            child: AnimatedContainer(
-                              duration: const Duration(milliseconds: 380),
-                              curve: Curves.easeOutCubic,
-                              padding: EdgeInsets.symmetric(
-                                horizontal: _addressLandingPulse ? 8 : 0,
-                                vertical: _addressLandingPulse ? 3 : 0,
+                          child: Row(
+                            children: [
+                              const Icon(
+                                Icons.near_me_rounded,
+                                color: Colors.white,
+                                size: 14,
                               ),
-                              decoration: BoxDecoration(
-                                color: _addressLandingPulse
-                                    ? Colors.white.withValues(alpha: 0.22)
-                                    : Colors.transparent,
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              child: Row(
-                                children: [
-                                  const Icon(
-                                    Icons.near_me_rounded,
+                              const SizedBox(width: 4),
+                              Expanded(
+                                child: Text(
+                                  _isLoadingLocation
+                                      ? 'Finding delivery address...'
+                                      : 'Deliver to: $_currentAddress',
+                                  maxLines: 1,
+                                  style: const TextStyle(
                                     color: Colors.white,
-                                    size: 14,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                    overflow: TextOverflow.ellipsis,
                                   ),
-                                  const SizedBox(width: 4),
-                                  Expanded(
-                                    child: Text(
-                                      _isLoadingLocation
-                                          ? 'Finding delivery address...'
-                                          : 'Deliver to: $_currentAddress',
-                                      maxLines: 1,
-                                      style: const TextStyle(
-                                        color: Colors.white,
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w700,
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                    ),
-                                  ),
-                                  const Icon(
-                                    Icons.keyboard_arrow_down,
-                                    color: Colors.white70,
-                                    size: 16,
-                                  ),
-                                ],
+                                ),
                               ),
-                            ),
+                              const Icon(
+                                Icons.keyboard_arrow_down,
+                                color: Colors.white70,
+                                size: 16,
+                              ),
+                            ],
                           ),
                         ),
                       ),
