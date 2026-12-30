@@ -91,6 +91,7 @@ class _HomeScreenState extends State<HomeScreen> {
   double? _currentLat = AppPreloadCache.lat;
   double? _currentLng = AppPreloadCache.lng;
   bool _isLoadingLocation = false;
+  bool _homeContentReady = false;
 
   @override
   void initState() {
@@ -99,18 +100,27 @@ class _HomeScreenState extends State<HomeScreen> {
         .collection('products')
         .where('isApproved', isEqualTo: true)
         .snapshots();
+    // Phase 1 (0–520ms): Keep frame 1 feather-light so Splash Hero flies at 60fps.
+    // Phase 2 (520ms): Address settles -> reveal products with fade + gentle slide.
+    Future.delayed(const Duration(milliseconds: 520), () {
+      if (mounted) {
+        setState(() => _homeContentReady = true);
+      }
+    });
     final bool hasPreloadedAddr =
         AppPreloadCache.address != null &&
         AppPreloadCache.address!.trim().isNotEmpty &&
         AppPreloadCache.address != 'Fetch Live Location...';
     if (!hasPreloadedAddr) {
-      _fetchLiveLocation();
+      Future.delayed(const Duration(milliseconds: 550), () {
+        if (mounted) _fetchLiveLocation();
+      });
     } else {
-      Future.delayed(const Duration(milliseconds: 650), () {
+      Future.delayed(const Duration(milliseconds: 850), () {
         if (mounted) _fetchLiveLocation();
       });
     }
-    Future.delayed(const Duration(milliseconds: 600), () {
+    Future.delayed(const Duration(milliseconds: 900), () {
       if (mounted) AppUpdateService.checkForUpdate(context);
     });
     _homeScrollController.addListener(_onHomeScroll);
@@ -1748,15 +1758,83 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  Widget _buildTransitionSkeletonBody() {
+    return Container(
+      color: const Color(0xFFF8FAFC),
+      child: Column(
+        children: [
+          _buildScrollableTopHeader(),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    height: 118,
+                    width: double.infinity,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFE2E8F0).withValues(alpha: 0.55),
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  Row(
+                    children: List.generate(
+                      4,
+                      (index) => Expanded(
+                        child: Container(
+                          height: 68,
+                          margin: EdgeInsets.only(right: index == 3 ? 0 : 10),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFE2E8F0).withValues(alpha: 0.55),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  Expanded(
+                    child: GridView.builder(
+                      physics: const NeverScrollableScrollPhysics(),
+                      gridDelegate:
+                          const SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: 2,
+                        crossAxisSpacing: 12,
+                        mainAxisSpacing: 12,
+                        childAspectRatio: 0.85,
+                      ),
+                      itemCount: 4,
+                      itemBuilder: (_, _) => Container(
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: const Color(0xFFF1F5F9)),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final List<Widget> pages = [
-      _buildHomeBody(),
-      _buildCategoriesBody(),
-      _buildSearchBody(),
-      const MyOrdersScreen(),
-      _buildTodayOffersBody(),
-    ];
+    final List<Widget> pages = _homeContentReady
+        ? [
+            _buildHomeBody(),
+            _buildCategoriesBody(),
+            _buildSearchBody(),
+            const MyOrdersScreen(),
+            _buildTodayOffersBody(),
+          ]
+        : [_buildTransitionSkeletonBody()];
 
     final int safeIndex =
         (_currentIndex < pages.length && _currentIndex >= 0) ? _currentIndex : 0;
@@ -1768,9 +1846,14 @@ class _HomeScreenState extends State<HomeScreen> {
       body: Stack(
         children: [
           Positioned.fill(
-            child: IndexedStack(
-              index: safeIndex,
-              children: pages,
+            child: RepaintBoundary(
+              child: _homeContentReady
+                  ? IndexedStack(
+                      key: const ValueKey('home_ready_stack'),
+                      index: safeIndex,
+                      children: pages,
+                    )
+                  : pages.first,
             ),
           ),
           Positioned(
@@ -1911,6 +1994,8 @@ class _HomeScreenState extends State<HomeScreen> {
                     const SizedBox(height: 5),
                     Hero(
                       tag: 'deliver_to_address_hero',
+                      createRectTween: (begin, end) =>
+                          MaterialRectArcTween(begin: begin, end: end),
                       child: Material(
                         type: MaterialType.transparency,
                         child: GestureDetector(

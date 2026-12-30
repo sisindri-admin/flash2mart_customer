@@ -182,7 +182,7 @@ class _SplashScreenState extends State<SplashScreen>
     Navigator.pushReplacement(
       context,
       PageRouteBuilder(
-        transitionDuration: const Duration(milliseconds: 480),
+        transitionDuration: const Duration(milliseconds: 520),
         reverseTransitionDuration: const Duration(milliseconds: 300),
         pageBuilder: (context, animation, secondaryAnimation) => targetScreen,
         transitionsBuilder: (context, animation, secondaryAnimation, child) {
@@ -222,6 +222,8 @@ class _SplashScreenState extends State<SplashScreen>
                     // Hero-tagged "Deliver to" full address pill flying to HomeScreen header
                     Hero(
                       tag: 'deliver_to_address_hero',
+                      createRectTween: (begin, end) =>
+                          MaterialRectArcTween(begin: begin, end: end),
                       flightShuttleBuilder: (
                         flightContext,
                         animation,
