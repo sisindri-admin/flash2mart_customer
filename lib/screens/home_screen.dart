@@ -41,11 +41,6 @@ class _HomeScreenState extends State<HomeScreen> {
   final TextEditingController _searchController = TextEditingController();
   final TextEditingController _addressEditController = TextEditingController();
 
-  // Search Tab Controller
-  final TextEditingController _dedicatedSearchController =
-      TextEditingController();
-  String _dedicatedSearchQuery = '';
-
   // Today Offers Tab Category Filter
   String _selectedOfferCategory = 'All';
 
@@ -95,6 +90,7 @@ class _HomeScreenState extends State<HomeScreen> {
   final ValueNotifier<bool> _showBottomNavNotifier = ValueNotifier<bool>(true);
   final ValueNotifier<bool> _showHoverSearchNotifier = ValueNotifier<bool>(false);
   bool _isInlineSearchOpen = false;
+  final FocusNode _inlineSearchFocusNode = FocusNode();
   double _lastScrollOffset = 0.0;
   int _lastScrollTimeMs = 0;
 
@@ -184,10 +180,10 @@ class _HomeScreenState extends State<HomeScreen> {
     _homeScrollController.removeListener(_onHomeScroll);
     _homeScrollController.dispose();
     _searchController.dispose();
-    _dedicatedSearchController.dispose();
     _addressEditController.dispose();
     _showBottomNavNotifier.dispose();
     _showHoverSearchNotifier.dispose();
+    _inlineSearchFocusNode.dispose();
     super.dispose();
   }
 
@@ -738,11 +734,98 @@ class _HomeScreenState extends State<HomeScreen> {
                         Container(
                           color: Colors.white,
                           padding: const EdgeInsets.only(top: 4, bottom: 2),
-                          child: HomeCategoryGridSection(
-                            selectedCategory: _selectedCategory,
-                            onCategorySelected: (cat) {
-                              setState(() => _selectedCategory = cat);
-                            },
+                          child: AnimatedSwitcher(
+                            duration: const Duration(milliseconds: 200),
+                            switchInCurve: Curves.easeOutCubic,
+                            switchOutCurve: Curves.easeInCubic,
+                            child: _isInlineSearchOpen
+                                ? SizedBox(
+                                    key: const ValueKey('inline_header_search_bar'),
+                                    height: 98,
+                                    child: Center(
+                                      child: Padding(
+                                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                                        child: TextField(
+                                          controller: _searchController,
+                                          focusNode: _inlineSearchFocusNode,
+                                          autofocus: true,
+                                          textInputAction: TextInputAction.search,
+                                          onChanged: (val) {
+                                            setState(() => _searchQuery = val);
+                                          },
+                                          onTapOutside: (_) {
+                                            _inlineSearchFocusNode.unfocus();
+                                            if (_searchQuery.trim().isEmpty && mounted) {
+                                              setState(() => _isInlineSearchOpen = false);
+                                            }
+                                          },
+                                          onSubmitted: (_) {
+                                            _inlineSearchFocusNode.unfocus();
+                                          },
+                                          style: const TextStyle(
+                                            fontSize: 15,
+                                            fontWeight: FontWeight.w600,
+                                            color: Color(0xFF0F172A),
+                                          ),
+                                          decoration: InputDecoration(
+                                            hintText: 'Search milk, veggies, rice...',
+                                            hintStyle: const TextStyle(
+                                              fontSize: 14,
+                                              color: Color(0xFF94A3B8),
+                                              fontWeight: FontWeight.w500,
+                                            ),
+                                            prefixIcon: const Icon(
+                                              Icons.search_rounded,
+                                              color: Color(0xFF00875A),
+                                              size: 22,
+                                            ),
+                                            suffixIcon: IconButton(
+                                              icon: const Icon(
+                                                Icons.close_rounded,
+                                                color: Color(0xFF64748B),
+                                                size: 20,
+                                              ),
+                                              onPressed: () {
+                                                _inlineSearchFocusNode.unfocus();
+                                                setState(() {
+                                                  _searchController.clear();
+                                                  _searchQuery = '';
+                                                  _isInlineSearchOpen = false;
+                                                });
+                                              },
+                                            ),
+                                            filled: true,
+                                            fillColor: const Color(0xFFF8FAFC),
+                                            contentPadding: const EdgeInsets.symmetric(
+                                              horizontal: 14,
+                                              vertical: 12,
+                                            ),
+                                            enabledBorder: OutlineInputBorder(
+                                              borderRadius: BorderRadius.circular(14),
+                                              borderSide: const BorderSide(
+                                                color: Color(0xFF00875A),
+                                                width: 1.4,
+                                              ),
+                                            ),
+                                            focusedBorder: OutlineInputBorder(
+                                              borderRadius: BorderRadius.circular(14),
+                                              borderSide: const BorderSide(
+                                                color: Color(0xFF00875A),
+                                                width: 1.8,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  )
+                                : HomeCategoryGridSection(
+                                    key: const ValueKey('home_categories_strip'),
+                                    selectedCategory: _selectedCategory,
+                                    onCategorySelected: (cat) {
+                                      setState(() => _selectedCategory = cat);
+                                    },
+                                  ),
                           ),
                         ),
                         const Divider(height: 1, color: Color(0xFFE2E8F0)),
@@ -1321,181 +1404,6 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   /// Tab 2: Dedicated Search Tab (Requirement 3: Search with animated product names and icons scrolling UPWARD)
-  Widget _buildSearchBody() {
-    return SafeArea(
-      bottom: false,
-      child: Column(
-        children: [
-          Container(
-            padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
-            color: const Color(0xFF00875A),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Row(
-                  children: [
-                    Icon(Icons.search_rounded, color: Colors.white, size: 22),
-                    SizedBox(width: 8),
-                    Text(
-                      'Search Fresh Groceries & Essentials',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 16.5,
-                        fontWeight: FontWeight.w900,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                // Requirement 3: Dedicated animated search bar where "search for milk" scrolls UPWARD with changing icons
-                _DedicatedSearchBarWithRotatingHints(
-                  controller: _dedicatedSearchController,
-                  searchQuery: _dedicatedSearchQuery,
-                  onQueryChanged: (val) {
-                    setState(() {
-                      _dedicatedSearchQuery = val;
-                    });
-                  },
-                ),
-              ],
-            ),
-          ),
-
-          // Trending Search Suggestion Chips
-          Container(
-            color: const Color(0xFFF8FAFC),
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: [
-                  const Text(
-                    'Trending: ',
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.bold,
-                      color: Color(0xFF64748B),
-                    ),
-                  ),
-                  ...[
-                    'Milk & Curd',
-                    'Tomato',
-                    'Onion',
-                    'Sona Masoori',
-                    'Sunflower Oil',
-                    'Atta',
-                    'Biscuits',
-                  ].map((chip) {
-                    return Padding(
-                      padding: const EdgeInsets.only(right: 6),
-                      child: ActionChip(
-                        padding: const EdgeInsets.symmetric(horizontal: 4),
-                        label: Text(chip),
-                        labelStyle: const TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600,
-                          color: Color(0xFF1E293B),
-                        ),
-                        backgroundColor: Colors.white,
-                        side: const BorderSide(color: Color(0xFFCBD5E1)),
-                        onPressed: () {
-                          _dedicatedSearchController.text = chip;
-                          setState(() {
-                            _dedicatedSearchQuery = chip.toLowerCase();
-                          });
-                        },
-                      ),
-                    );
-                  }),
-                ],
-              ),
-            ),
-          ),
-
-          // Search Results in 3-column clean grid
-          Expanded(
-            child: StreamBuilder<QuerySnapshot>(
-              stream: _productsStream,
-              builder: (context, snapshot) {
-                if (snapshot.hasData && snapshot.data!.docs.isNotEmpty) {
-                  _cachedProductDocs = filterApprovedProducts(snapshot.data!.docs);
-                }
-                final List<QueryDocumentSnapshot> allDocs = _cachedProductDocs;
-
-                final List<QueryDocumentSnapshot> matchedDocs =
-                    allDocs.where((doc) {
-                  if (_dedicatedSearchQuery.isEmpty) return true;
-                  final data = doc.data() as Map<String, dynamic>;
-                  final String name = (data['name'] ?? data['title'] ?? '')
-                      .toString()
-                      .toLowerCase();
-                  final String category =
-                      (data['category'] ?? '').toString().toLowerCase();
-                  return name.contains(_dedicatedSearchQuery) ||
-                      category.contains(_dedicatedSearchQuery);
-                }).toList();
-
-                if (matchedDocs.isEmpty) {
-                  return Center(
-                    child: Padding(
-                      padding: const EdgeInsets.all(24.0),
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          const Icon(
-                            Icons.search_off_rounded,
-                            size: 46,
-                            color: Color(0xFF94A3B8),
-                          ),
-                          const SizedBox(height: 8),
-                          Text(
-                            'No items matching "$_dedicatedSearchQuery"',
-                            style: const TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.bold,
-                              color: Color(0xFF334155),
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          const Text(
-                            'Try searching for milk, rice, oil or fresh vegetables',
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: Color(0xFF64748B),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  );
-                }
-
-                return GridView.builder(
-                  physics: const BouncingScrollPhysics(),
-                  padding: const EdgeInsets.fromLTRB(12, 12, 12, 195),
-                  itemCount: matchedDocs.length,
-                  gridDelegate:
-                      const SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: 2,
-                    childAspectRatio: 0.72,
-                    crossAxisSpacing: 10,
-                    mainAxisSpacing: 10,
-                  ),
-                  itemBuilder: (context, idx) {
-                    return _buildProductCardFromDoc(
-                      matchedDocs[idx],
-                      keyPrefix: 'search_$idx',
-                    );
-                  },
-                );
-              },
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
   /// Tab 4: Today Offer Tab
   Widget _buildTodayOffersBody() {
     return SafeArea(
@@ -1891,72 +1799,6 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             ),
           ),
-          // Inline Home Search Overlay (opens directly on Home Screen when Hover Search tapped)
-          if (_isInlineSearchOpen)
-            Positioned.fill(
-              child: Material(
-                color: Colors.white,
-                child: Column(
-                  children: [
-                    SafeArea(
-                      bottom: false,
-                      child: Container(
-                        padding: const EdgeInsets.fromLTRB(6, 6, 8, 6),
-                        decoration: const BoxDecoration(
-                          color: Colors.white,
-                          border: Border(
-                            bottom: BorderSide(color: Color(0xFFE2E8F0)),
-                          ),
-                        ),
-                        child: Row(
-                          children: [
-                            IconButton(
-                              icon: const Icon(
-                                Icons.arrow_back_ios_new_rounded,
-                                size: 19,
-                                color: Color(0xFF0F172A),
-                              ),
-                              onPressed: () {
-                                FocusScope.of(context).unfocus();
-                                setState(() => _isInlineSearchOpen = false);
-                              },
-                            ),
-                            const Expanded(
-                              child: Text(
-                                'Search Flash2Mart',
-                                style: TextStyle(
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.w800,
-                                  color: Color(0xFF0F172A),
-                                ),
-                              ),
-                            ),
-                            TextButton(
-                              onPressed: () {
-                                FocusScope.of(context).unfocus();
-                                setState(() {
-                                  _dedicatedSearchController.clear();
-                                  _dedicatedSearchQuery = '';
-                                  _isInlineSearchOpen = false;
-                                });
-                              },
-                              child: const Text(
-                                'Close',
-                                style: TextStyle(
-                                  color: Color(0xFF00875A),
-                                  fontWeight: FontWeight.w800,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    Expanded(child: _buildSearchBody()),
-                  ],
-                ),
-              ),
-            ),
           // Smart floating hover Search icon (zero-rebuild ValueListenableBuilder)
           if (!_isInlineSearchOpen && safeIndex != 2)
             Positioned(
@@ -1989,7 +1831,14 @@ class _HomeScreenState extends State<HomeScreen> {
                   child: InkWell(
                     customBorder: const CircleBorder(),
                     onTap: () {
-                      setState(() => _isInlineSearchOpen = true);
+                      setState(() {
+                        _currentIndex = 0;
+                        _isInlineSearchOpen = true;
+                      });
+                      _showBottomNavNotifier.value = true;
+                      WidgetsBinding.instance.addPostFrameCallback((_) {
+                        if (mounted) _inlineSearchFocusNode.requestFocus();
+                      });
                     },
                     child: const SizedBox(
                       width: 50,
@@ -2012,9 +1861,9 @@ class _HomeScreenState extends State<HomeScreen> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 // Floating AI Assistant button on Home & Categories
-                if ((safeIndex == 0 || safeIndex == 1) && !_isInlineSearchOpen) const Flash2MartAiButton(),
+                if (safeIndex == 0 || safeIndex == 1) const Flash2MartAiButton(),
                 // Pinned on all 4 main screens
-                if (safeIndex != 2 && !_isInlineSearchOpen) const ActiveOrderFloatingBanner(),
+                if (safeIndex != 2) const ActiveOrderFloatingBanner(),
                 Selector<CartProvider, int>(
                   selector: (context, cart) => cart.totalQuantity,
                   builder: (context, totalQuantity, child) {
@@ -2041,8 +1890,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     );
                   },
                 ),
-                if (!_isInlineSearchOpen)
-                  ValueListenableBuilder<bool>(
+                ValueListenableBuilder<bool>(
                     valueListenable: _showBottomNavNotifier,
                     builder: (context, showNav, child) {
                       return IgnorePointer(
