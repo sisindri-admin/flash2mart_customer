@@ -54,20 +54,14 @@ class CustomBottomNavBar extends StatelessWidget {
               ),
               _buildPillNavItem(
                 index: 2,
-                label: 'Search',
-                icon: Icons.search_rounded,
-                activeIcon: Icons.search_rounded,
-              ),
-              _buildPillNavItem(
-                index: 3,
                 label: 'Buy Again',
                 icon: Icons.shopping_basket_outlined,
                 activeIcon: Icons.shopping_basket_rounded,
               ),
-              // Requirement 1: Today offer text removed! Only a big double-circle hero button fitting the bar
+              // Today offer big double-circle hero button fitting the bar
               _buildBigDoubleCircleOfferButton(
-                index: 4,
-                isSelected: currentIndex == 4,
+                index: 3,
+                isSelected: currentIndex == 3,
               ),
             ],
           ),

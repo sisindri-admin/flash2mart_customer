@@ -92,52 +92,41 @@ class _HomeScreenState extends State<HomeScreen> {
   double? _currentLng = AppPreloadCache.lng;
   bool _isLoadingLocation = false;
   bool _homeContentReady = false;
-  bool _showBottomNav = true;
-  bool _showHoverSearch = false;
+  final ValueNotifier<bool> _showBottomNavNotifier = ValueNotifier<bool>(true);
+  final ValueNotifier<bool> _showHoverSearchNotifier = ValueNotifier<bool>(false);
+  bool _isInlineSearchOpen = false;
   double _lastScrollOffset = 0.0;
   int _lastScrollTimeMs = 0;
 
   bool _handleAnyScroll(ScrollNotification notification) {
-    if (notification.metrics.axis != Axis.vertical) return false;
+    if (_isInlineSearchOpen || notification.metrics.axis != Axis.vertical) {
+      return false;
+    }
     final double pixels = notification.metrics.pixels;
     final int nowMs = DateTime.now().millisecondsSinceEpoch;
     final int dtMs = nowMs - _lastScrollTimeMs;
     final double delta = pixels - _lastScrollOffset;
 
     if (pixels <= 24) {
-      if (!_showBottomNav || _showHoverSearch) {
-        setState(() {
-          _showBottomNav = true;
-          _showHoverSearch = false;
-        });
-      }
+      if (!_showBottomNavNotifier.value) _showBottomNavNotifier.value = true;
+      if (_showHoverSearchNotifier.value) _showHoverSearchNotifier.value = false;
       _lastScrollOffset = pixels;
       _lastScrollTimeMs = nowMs;
       return false;
     }
 
-    if (dtMs >= 40) {
-      final double velocity = (delta.abs() / dtMs) * 1000.0; // px/sec
-      bool nextBottomNav = _showBottomNav;
-      bool nextHoverSearch = _showHoverSearch;
-
-      if (delta > 6) {
-        nextBottomNav = false;
-      } else if (delta < -6) {
-        nextBottomNav = true;
+    if (dtMs >= 50) {
+      final double velocity = (delta.abs() / dtMs) * 1000.0;
+      if (delta > 10 && _showBottomNavNotifier.value) {
+        _showBottomNavNotifier.value = false;
+      } else if (delta < -10 && !_showBottomNavNotifier.value) {
+        _showBottomNavNotifier.value = true;
       }
 
-      if (velocity > 900 || pixels > 280) {
-        nextHoverSearch = true;
-      } else if (pixels < 120) {
-        nextHoverSearch = false;
-      }
-
-      if (nextBottomNav != _showBottomNav || nextHoverSearch != _showHoverSearch) {
-        setState(() {
-          _showBottomNav = nextBottomNav;
-          _showHoverSearch = nextHoverSearch;
-        });
+      if ((velocity > 900 || pixels > 260) && !_showHoverSearchNotifier.value) {
+        _showHoverSearchNotifier.value = true;
+      } else if (pixels < 120 && _showHoverSearchNotifier.value) {
+        _showHoverSearchNotifier.value = false;
       }
 
       _lastScrollOffset = pixels;
@@ -197,6 +186,8 @@ class _HomeScreenState extends State<HomeScreen> {
     _searchController.dispose();
     _dedicatedSearchController.dispose();
     _addressEditController.dispose();
+    _showBottomNavNotifier.dispose();
+    _showHoverSearchNotifier.dispose();
     super.dispose();
   }
 
@@ -1872,7 +1863,6 @@ class _HomeScreenState extends State<HomeScreen> {
         ? [
             _buildHomeBody(),
             _buildCategoriesBody(),
-            _buildSearchBody(),
             const MyOrdersScreen(),
             _buildTodayOffersBody(),
           ]
@@ -1901,17 +1891,94 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             ),
           ),
-          // Smart floating hover Search icon (appears when user scrolls fast through products)
-          Positioned(
-            right: 16,
-            bottom: 152,
-            child: AnimatedScale(
-              scale: (_showHoverSearch && safeIndex != 2 && safeIndex != 3) ? 1.0 : 0.0,
-              duration: const Duration(milliseconds: 220),
-              curve: Curves.easeOutBack,
-              child: AnimatedOpacity(
-                opacity: (_showHoverSearch && safeIndex != 2 && safeIndex != 3) ? 1.0 : 0.0,
-                duration: const Duration(milliseconds: 180),
+          // Inline Home Search Overlay (opens directly on Home Screen when Hover Search tapped)
+          if (_isInlineSearchOpen)
+            Positioned.fill(
+              child: Material(
+                color: Colors.white,
+                child: Column(
+                  children: [
+                    SafeArea(
+                      bottom: false,
+                      child: Container(
+                        padding: const EdgeInsets.fromLTRB(6, 6, 8, 6),
+                        decoration: const BoxDecoration(
+                          color: Colors.white,
+                          border: Border(
+                            bottom: BorderSide(color: Color(0xFFE2E8F0)),
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            IconButton(
+                              icon: const Icon(
+                                Icons.arrow_back_ios_new_rounded,
+                                size: 19,
+                                color: Color(0xFF0F172A),
+                              ),
+                              onPressed: () {
+                                FocusScope.of(context).unfocus();
+                                setState(() => _isInlineSearchOpen = false);
+                              },
+                            ),
+                            const Expanded(
+                              child: Text(
+                                'Search Flash2Mart',
+                                style: TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w800,
+                                  color: Color(0xFF0F172A),
+                                ),
+                              ),
+                            ),
+                            TextButton(
+                              onPressed: () {
+                                FocusScope.of(context).unfocus();
+                                setState(() {
+                                  _dedicatedSearchController.clear();
+                                  _dedicatedSearchQuery = '';
+                                  _isInlineSearchOpen = false;
+                                });
+                              },
+                              child: const Text(
+                                'Close',
+                                style: TextStyle(
+                                  color: Color(0xFF00875A),
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    Expanded(child: _buildSearchBody()),
+                  ],
+                ),
+              ),
+            ),
+          // Smart floating hover Search icon (zero-rebuild ValueListenableBuilder)
+          if (!_isInlineSearchOpen && safeIndex != 2)
+            Positioned(
+              right: 16,
+              bottom: 148,
+              child: ValueListenableBuilder<bool>(
+                valueListenable: _showHoverSearchNotifier,
+                builder: (context, showSearch, child) {
+                  return IgnorePointer(
+                    ignoring: !showSearch,
+                    child: AnimatedScale(
+                      scale: showSearch ? 1.0 : 0.0,
+                      duration: const Duration(milliseconds: 180),
+                      curve: Curves.easeOutCubic,
+                      child: AnimatedOpacity(
+                        opacity: showSearch ? 1.0 : 0.0,
+                        duration: const Duration(milliseconds: 160),
+                        child: child,
+                      ),
+                    ),
+                  );
+                },
                 child: Material(
                   color: Colors.white,
                   elevation: 6,
@@ -1922,11 +1989,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   child: InkWell(
                     customBorder: const CircleBorder(),
                     onTap: () {
-                      setState(() {
-                        _currentIndex = 2;
-                        _showBottomNav = true;
-                        _showHoverSearch = false;
-                      });
+                      setState(() => _isInlineSearchOpen = true);
                     },
                     child: const SizedBox(
                       width: 50,
@@ -1941,7 +2004,6 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               ),
             ),
-          ),
           Positioned(
             left: 0,
             right: 0,
@@ -1950,9 +2012,9 @@ class _HomeScreenState extends State<HomeScreen> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 // Floating AI Assistant button on Home & Categories
-                if (safeIndex == 0 || safeIndex == 1) const Flash2MartAiButton(),
+                if ((safeIndex == 0 || safeIndex == 1) && !_isInlineSearchOpen) const Flash2MartAiButton(),
                 // Pinned on all 4 main screens
-                if (safeIndex != 3) const ActiveOrderFloatingBanner(),
+                if (safeIndex != 2 && !_isInlineSearchOpen) const ActiveOrderFloatingBanner(),
                 Selector<CartProvider, int>(
                   selector: (context, cart) => cart.totalQuantity,
                   builder: (context, totalQuantity, child) {
@@ -1979,31 +2041,31 @@ class _HomeScreenState extends State<HomeScreen> {
                     );
                   },
                 ),
-                ClipRect(
-                  child: AnimatedSize(
-                    duration: const Duration(milliseconds: 240),
-                    curve: Curves.easeOutCubic,
-                    alignment: Alignment.topCenter,
-                    child: _showBottomNav
-                        ? AnimatedSlide(
-                            offset: _showBottomNav ? Offset.zero : const Offset(0, 1),
-                            duration: const Duration(milliseconds: 240),
-                            curve: Curves.easeOutCubic,
-                            child: CustomBottomNavBar(
-                              currentIndex: safeIndex,
-                              offerImages: offerImages,
-                              onTap: (index) {
-                                setState(() {
-                                  _currentIndex = index;
-                                  _showBottomNav = true;
-                                  if (index == 2) _showHoverSearch = false;
-                                });
-                              },
-                            ),
-                          )
-                        : const SizedBox(width: double.infinity, height: 0),
+                if (!_isInlineSearchOpen)
+                  ValueListenableBuilder<bool>(
+                    valueListenable: _showBottomNavNotifier,
+                    builder: (context, showNav, child) {
+                      return IgnorePointer(
+                        ignoring: !showNav,
+                        child: AnimatedSlide(
+                          offset: showNav ? Offset.zero : const Offset(0, 1.35),
+                          duration: const Duration(milliseconds: 220),
+                          curve: Curves.easeOutCubic,
+                          child: child,
+                        ),
+                      );
+                    },
+                    child: CustomBottomNavBar(
+                      currentIndex: safeIndex,
+                      offerImages: offerImages,
+                      onTap: (index) {
+                        _showBottomNavNotifier.value = true;
+                        setState(() {
+                          _currentIndex = index;
+                        });
+                      },
+                    ),
                   ),
-                ),
               ],
             ),
           ),
