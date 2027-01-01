@@ -220,16 +220,17 @@ class HomeCategoryGridSection extends StatelessWidget {
     final img = item.imageStr.trim();
     if (img.isNotEmpty) {
       if (img.startsWith('http://') || img.startsWith('https://')) {
-        return ClipOval(
+        return ClipRRect(
+          borderRadius: BorderRadius.circular(16),
           child: Image.network(
             img,
-            width: 34,
-            height: 34,
+            width: 60,
+            height: 60,
             fit: BoxFit.cover,
             errorBuilder: (context, error, stackTrace) => Icon(
               item.icon,
               color: isSelected ? Colors.white : item.iconColor,
-              size: 18,
+              size: 28,
             ),
           ),
         );
@@ -245,11 +246,12 @@ class HomeCategoryGridSection extends StatelessWidget {
           } catch (_) {}
         }
         if (mem != null) {
-          return ClipOval(
+          return ClipRRect(
+          borderRadius: BorderRadius.circular(16),
             child: Image(
               image: mem,
-              width: 34,
-              height: 34,
+              width: 60,
+              height: 60,
               fit: BoxFit.cover,
               gaplessPlayback: true,
             ),
@@ -261,14 +263,14 @@ class HomeCategoryGridSection extends StatelessWidget {
       return Center(
         child: Text(
           item.emoji.trim(),
-          style: const TextStyle(fontSize: 16),
+          style: const TextStyle(fontSize: 26),
         ),
       );
     }
     return Icon(
       item.icon,
       color: isSelected ? Colors.white : item.iconColor,
-      size: 18,
+      size: 28,
     );
   }
 
@@ -322,7 +324,7 @@ class HomeCategoryGridSection extends StatelessWidget {
         }
 
         return SizedBox(
-          height: 58,
+          height: 98,
           child: ListView.builder(
             key: const PageStorageKey('visual_categories_list'),
             scrollDirection: Axis.horizontal,
@@ -336,14 +338,14 @@ class HomeCategoryGridSection extends StatelessWidget {
                 onTap: () => onCategorySelected(item.id),
                 child: AnimatedContainer(
                   duration: const Duration(milliseconds: 180),
-                  width: 58,
-                  margin: const EdgeInsets.only(right: 6),
-                  padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
+                  width: 74,
+                  margin: const EdgeInsets.only(right: 10),
+                  padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
                   decoration: BoxDecoration(
                     border: Border(
                       bottom: BorderSide(
                         color: isSelected ? const Color(0xFF00875A) : Colors.transparent,
-                        width: 2.5,
+                        width: 3.0,
                       ),
                     ),
                   ),
@@ -351,27 +353,27 @@ class HomeCategoryGridSection extends StatelessWidget {
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       Container(
-                        width: 34,
-                        height: 34,
+                        width: 60,
+                        height: 60,
                         decoration: BoxDecoration(
                           color: item.bgColor,
-                          shape: BoxShape.circle,
+                          borderRadius: BorderRadius.circular(18),
                           border: Border.all(
                             color: isSelected ? item.iconColor : item.borderColor,
-                            width: isSelected ? 1.6 : 1.0,
+                            width: isSelected ? 2.0 : 1.0,
                           ),
                         ),
                         clipBehavior: Clip.antiAlias,
                         child: _buildCategoryVisual(item, isSelected),
                       ),
-                      const SizedBox(height: 3),
+                      const SizedBox(height: 5),
                       Text(
                         item.label,
                         textAlign: TextAlign.center,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontSize: 9.5,
+                          fontSize: 11,
                           fontWeight:
                               isSelected ? FontWeight.w900 : FontWeight.w700,
                           color: isSelected

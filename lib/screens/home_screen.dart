@@ -92,6 +92,59 @@ class _HomeScreenState extends State<HomeScreen> {
   double? _currentLng = AppPreloadCache.lng;
   bool _isLoadingLocation = false;
   bool _homeContentReady = false;
+  bool _showBottomNav = true;
+  bool _showHoverSearch = false;
+  double _lastScrollOffset = 0.0;
+  int _lastScrollTimeMs = 0;
+
+  bool _handleAnyScroll(ScrollNotification notification) {
+    if (notification.metrics.axis != Axis.vertical) return false;
+    final double pixels = notification.metrics.pixels;
+    final int nowMs = DateTime.now().millisecondsSinceEpoch;
+    final int dtMs = nowMs - _lastScrollTimeMs;
+    final double delta = pixels - _lastScrollOffset;
+
+    if (pixels <= 24) {
+      if (!_showBottomNav || _showHoverSearch) {
+        setState(() {
+          _showBottomNav = true;
+          _showHoverSearch = false;
+        });
+      }
+      _lastScrollOffset = pixels;
+      _lastScrollTimeMs = nowMs;
+      return false;
+    }
+
+    if (dtMs >= 40) {
+      final double velocity = (delta.abs() / dtMs) * 1000.0; // px/sec
+      bool nextBottomNav = _showBottomNav;
+      bool nextHoverSearch = _showHoverSearch;
+
+      if (delta > 6) {
+        nextBottomNav = false;
+      } else if (delta < -6) {
+        nextBottomNav = true;
+      }
+
+      if (velocity > 900 || pixels > 280) {
+        nextHoverSearch = true;
+      } else if (pixels < 120) {
+        nextHoverSearch = false;
+      }
+
+      if (nextBottomNav != _showBottomNav || nextHoverSearch != _showHoverSearch) {
+        setState(() {
+          _showBottomNav = nextBottomNav;
+          _showHoverSearch = nextHoverSearch;
+        });
+      }
+
+      _lastScrollOffset = pixels;
+      _lastScrollTimeMs = nowMs;
+    }
+    return false;
+  }
 
   @override
   void initState() {
@@ -681,30 +734,19 @@ class _HomeScreenState extends State<HomeScreen> {
                 child: _buildScrollableTopHeader(),
               ),
 
-              // 2. PINNED STICKY COMPACT SEARCH BAR + BORDERLESS CATEGORIES STRIP
+              // 2. PINNED ENLARGED CATEGORIES STRIP (clean header, no top search bar)
               SliverPersistentHeader(
                 pinned: true,
                 delegate: _StickySearchAndCategoriesDelegate(
-                  height: 106.0,
+                  height: 105.0,
                   child: Container(
                     color: Colors.white,
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Container(
-                          padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
-                          color: const Color(0xFF00875A),
-                          child: _SearchBarWithRotatingHints(
-                            controller: _searchController,
-                            searchQuery: _searchQuery,
-                            onQueryChanged: (val) {
-                              setState(() => _searchQuery = val);
-                            },
-                          ),
-                        ),
-                        Container(
                           color: Colors.white,
-                          padding: const EdgeInsets.only(top: 2),
+                          padding: const EdgeInsets.only(top: 4, bottom: 2),
                           child: HomeCategoryGridSection(
                             selectedCategory: _selectedCategory,
                             onCategorySelected: (cat) {
@@ -1846,14 +1888,58 @@ class _HomeScreenState extends State<HomeScreen> {
       body: Stack(
         children: [
           Positioned.fill(
-            child: RepaintBoundary(
-              child: _homeContentReady
+            child: NotificationListener<ScrollNotification>(
+              onNotification: _handleAnyScroll,
+              child: RepaintBoundary(
+                child: _homeContentReady
                   ? IndexedStack(
                       key: const ValueKey('home_ready_stack'),
                       index: safeIndex,
                       children: pages,
                     )
                   : pages.first,
+              ),
+            ),
+          ),
+          // Smart floating hover Search icon (appears when user scrolls fast through products)
+          Positioned(
+            right: 16,
+            bottom: 152,
+            child: AnimatedScale(
+              scale: (_showHoverSearch && safeIndex != 2 && safeIndex != 3) ? 1.0 : 0.0,
+              duration: const Duration(milliseconds: 220),
+              curve: Curves.easeOutBack,
+              child: AnimatedOpacity(
+                opacity: (_showHoverSearch && safeIndex != 2 && safeIndex != 3) ? 1.0 : 0.0,
+                duration: const Duration(milliseconds: 180),
+                child: Material(
+                  color: Colors.white,
+                  elevation: 6,
+                  shadowColor: const Color(0x3300875A),
+                  shape: const CircleBorder(
+                    side: BorderSide(color: Color(0xFF00875A), width: 1.5),
+                  ),
+                  child: InkWell(
+                    customBorder: const CircleBorder(),
+                    onTap: () {
+                      setState(() {
+                        _currentIndex = 2;
+                        _showBottomNav = true;
+                        _showHoverSearch = false;
+                      });
+                    },
+                    child: const SizedBox(
+                      width: 50,
+                      height: 50,
+                      child: Icon(
+                        Icons.search_rounded,
+                        color: Color(0xFF00875A),
+                        size: 26,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
             ),
           ),
           Positioned(
@@ -1893,14 +1979,30 @@ class _HomeScreenState extends State<HomeScreen> {
                     );
                   },
                 ),
-                CustomBottomNavBar(
-                  currentIndex: safeIndex,
-                  offerImages: offerImages,
-                  onTap: (index) {
-                    setState(() {
-                      _currentIndex = index;
-                    });
-                  },
+                ClipRect(
+                  child: AnimatedSize(
+                    duration: const Duration(milliseconds: 240),
+                    curve: Curves.easeOutCubic,
+                    alignment: Alignment.topCenter,
+                    child: _showBottomNav
+                        ? AnimatedSlide(
+                            offset: _showBottomNav ? Offset.zero : const Offset(0, 1),
+                            duration: const Duration(milliseconds: 240),
+                            curve: Curves.easeOutCubic,
+                            child: CustomBottomNavBar(
+                              currentIndex: safeIndex,
+                              offerImages: offerImages,
+                              onTap: (index) {
+                                setState(() {
+                                  _currentIndex = index;
+                                  _showBottomNav = true;
+                                  if (index == 2) _showHoverSearch = false;
+                                });
+                              },
+                            ),
+                          )
+                        : const SizedBox(width: double.infinity, height: 0),
+                  ),
                 ),
               ],
             ),
