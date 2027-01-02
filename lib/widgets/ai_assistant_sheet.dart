@@ -17,45 +17,70 @@ class Flash2MartAiButton extends StatelessWidget {
       padding: const EdgeInsets.only(right: 14, bottom: 8),
       child: Align(
         alignment: Alignment.centerRight,
-        child: Material(
-          color: Colors.transparent,
-          elevation: 6,
-          shadowColor: const Color(0x5500875A),
-          borderRadius: BorderRadius.circular(999),
-          child: InkWell(
+        child: DecoratedBox(
+          decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(999),
-            onTap: () => showModalBottomSheet(
-              context: context,
-              isScrollControlled: true,
-              backgroundColor: Colors.transparent,
-              builder: (_) => const Flash2MartAiAssistantSheet(),
-            ),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-              decoration: BoxDecoration(
-                gradient: const LinearGradient(
-                  colors: [Color(0xFF00875A), Color(0xFF047857)],
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                ),
-                borderRadius: BorderRadius.circular(999),
-                border: Border.all(color: Colors.white, width: 1.5),
+            boxShadow: const [
+              BoxShadow(
+                color: Color(0x5500875A),
+                blurRadius: 14,
+                offset: Offset(0, 5),
               ),
-              child: const Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.auto_awesome_rounded, color: Color(0xFFFDE047), size: 18),
-                  SizedBox(width: 6),
-                  Text(
-                    'Ask AI',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.w900,
-                      fontSize: 13,
-                      letterSpacing: 0.2,
-                    ),
+              BoxShadow(
+                color: Color(0x4006B6D4),
+                blurRadius: 8,
+                offset: Offset(0, 2),
+              ),
+            ],
+          ),
+          child: Material(
+            color: Colors.transparent,
+            borderRadius: BorderRadius.circular(999),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(999),
+              onTap: () => showModalBottomSheet(
+                context: context,
+                isScrollControlled: true,
+                backgroundColor: Colors.transparent,
+                builder: (_) => const Flash2MartAiAssistantSheet(),
+              ),
+              child: Container(
+                padding: const EdgeInsets.fromLTRB(6, 5, 13, 5),
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(
+                    colors: [Color(0xFF064E3B), Color(0xFF047857), Color(0xFF0E7490)],
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
                   ),
-                ],
+                  borderRadius: BorderRadius.circular(999),
+                  border: Border.all(color: Colors.white.withValues(alpha: 0.9), width: 1.4),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Image.asset(
+                      'assets/icon/ask_ai_icon.png',
+                      width: 28,
+                      height: 28,
+                      fit: BoxFit.contain,
+                      errorBuilder: (_, __, ___) => const Icon(
+                        Icons.auto_awesome_rounded,
+                        color: Color(0xFFFDE047),
+                        size: 20,
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    const Text(
+                      'Ask AI',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w800,
+                        fontSize: 13,
+                        letterSpacing: 0.25,
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -594,14 +619,20 @@ class _Flash2MartAiAssistantSheetState extends State<Flash2MartAiAssistantSheet>
             padding: const EdgeInsets.fromLTRB(16, 12, 8, 10),
             child: Row(
               children: [
-                Container(
-                  width: 36,
-                  height: 36,
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFECFDF5),
-                    borderRadius: BorderRadius.circular(12),
+                Image.asset(
+                  'assets/icon/ask_ai_icon.png',
+                  width: 38,
+                  height: 38,
+                  fit: BoxFit.contain,
+                  errorBuilder: (_, __, ___) => Container(
+                    width: 36,
+                    height: 36,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFECFDF5),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: const Icon(Icons.auto_awesome_rounded, color: Color(0xFF00875A), size: 20),
                   ),
-                  child: const Icon(Icons.auto_awesome_rounded, color: Color(0xFF00875A), size: 20),
                 ),
                 const SizedBox(width: 10),
                 const Expanded(
