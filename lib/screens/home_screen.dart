@@ -725,7 +725,7 @@ class _HomeScreenState extends State<HomeScreen> {
               SliverPersistentHeader(
                 pinned: true,
                 delegate: _StickySearchAndCategoriesDelegate(
-                  height: 105.0,
+                  height: 85.0,
                   child: Container(
                     color: Colors.white,
                     child: Column(
@@ -741,7 +741,7 @@ class _HomeScreenState extends State<HomeScreen> {
                             child: _isInlineSearchOpen
                                 ? SizedBox(
                                     key: const ValueKey('inline_header_search_bar'),
-                                    height: 98,
+                                    height: 78,
                                     child: Center(
                                       child: Padding(
                                         padding: const EdgeInsets.symmetric(horizontal: 14),
@@ -823,12 +823,27 @@ class _HomeScreenState extends State<HomeScreen> {
                                     key: const ValueKey('home_categories_strip'),
                                     selectedCategory: _selectedCategory,
                                     onCategorySelected: (cat) {
-                                      setState(() => _selectedCategory = cat);
+                                      setState(() {
+                                        _selectedCategory =
+                                            _selectedCategory == cat ? 'All' : cat;
+                                      });
                                     },
                                   ),
                           ),
                         ),
-                        const Divider(height: 1, color: Color(0xFFE2E8F0)),
+                        Container(
+                          height: 1,
+                          decoration: const BoxDecoration(
+                            color: Color(0xFFE2E8F0),
+                            boxShadow: [
+                              BoxShadow(
+                                color: Color(0x0D000000),
+                                blurRadius: 6,
+                                offset: Offset(0, 2),
+                              ),
+                            ],
+                          ),
+                        ),
                       ],
                     ),
                   ),

@@ -220,17 +220,16 @@ class HomeCategoryGridSection extends StatelessWidget {
     final img = item.imageStr.trim();
     if (img.isNotEmpty) {
       if (img.startsWith('http://') || img.startsWith('https://')) {
-        return ClipRRect(
-          borderRadius: BorderRadius.circular(16),
+        return ClipOval(
           child: Image.network(
             img,
-            width: 60,
-            height: 60,
+            width: 48,
+            height: 48,
             fit: BoxFit.cover,
             errorBuilder: (context, error, stackTrace) => Icon(
               item.icon,
               color: isSelected ? Colors.white : item.iconColor,
-              size: 28,
+              size: 22,
             ),
           ),
         );
@@ -263,14 +262,14 @@ class HomeCategoryGridSection extends StatelessWidget {
       return Center(
         child: Text(
           item.emoji.trim(),
-          style: const TextStyle(fontSize: 26),
+          style: const TextStyle(fontSize: 22),
         ),
       );
     }
     return Icon(
       item.icon,
       color: isSelected ? Colors.white : item.iconColor,
-      size: 28,
+      size: 22,
     );
   }
 
@@ -279,7 +278,7 @@ class HomeCategoryGridSection extends StatelessWidget {
     return StreamBuilder<QuerySnapshot>(
       stream: FirebaseFirestore.instance.collection('categories').snapshots(),
       builder: (context, snapshot) {
-        List<CategoryItemMeta> displayCategories = List.from(categories);
+        List<CategoryItemMeta> displayCategories = categories.where((e) => e.id != 'All').toList();
 
         if (snapshot.hasData && snapshot.data!.docs.isNotEmpty) {
           final activeDocs = snapshot.data!.docs.where((d) {
@@ -297,7 +296,6 @@ class HomeCategoryGridSection extends StatelessWidget {
 
           if (activeDocs.isNotEmpty) {
             displayCategories = [
-              categories.first, // Keep 'All Items'
               ...activeDocs.asMap().entries.map((entry) {
                 final idx = entry.key;
                 final doc = entry.value;
@@ -324,7 +322,7 @@ class HomeCategoryGridSection extends StatelessWidget {
         }
 
         return SizedBox(
-          height: 98,
+          height: 78,
           child: ListView.builder(
             key: const PageStorageKey('visual_categories_list'),
             scrollDirection: Axis.horizontal,
@@ -336,52 +334,67 @@ class HomeCategoryGridSection extends StatelessWidget {
 
               return GestureDetector(
                 onTap: () => onCategorySelected(item.id),
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 180),
-                  width: 74,
-                  margin: const EdgeInsets.only(right: 10),
-                  padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
-                  decoration: BoxDecoration(
-                    border: Border(
-                      bottom: BorderSide(
-                        color: isSelected ? const Color(0xFF00875A) : Colors.transparent,
-                        width: 3.0,
-                      ),
-                    ),
-                  ),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Container(
-                        width: 60,
-                        height: 60,
-                        decoration: BoxDecoration(
-                          color: item.bgColor,
-                          borderRadius: BorderRadius.circular(18),
-                          border: Border.all(
-                            color: isSelected ? item.iconColor : item.borderColor,
-                            width: isSelected ? 2.0 : 1.0,
+                child: SizedBox(
+                  width: 66,
+                  child: Padding(
+                    padding: const EdgeInsets.only(right: 8, top: 2, bottom: 2),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        AnimatedContainer(
+                          duration: const Duration(milliseconds: 180),
+                          width: 48,
+                          height: 48,
+                          decoration: BoxDecoration(
+                            color: item.bgColor,
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: isSelected
+                                  ? const Color(0xFF00875A)
+                                  : item.borderColor,
+                              width: isSelected ? 2.2 : 1.0,
+                            ),
+                            boxShadow: isSelected
+                                ? [
+                                    BoxShadow(
+                                      color: const Color(0xFF00875A)
+                                          .withValues(alpha: 0.22),
+                                      blurRadius: 6,
+                                      offset: const Offset(0, 2),
+                                    ),
+                                  ]
+                                : null,
+                          ),
+                          clipBehavior: Clip.antiAlias,
+                          child: _buildCategoryVisual(item, isSelected),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          item.label,
+                          textAlign: TextAlign.center,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 10,
+                            fontWeight:
+                                isSelected ? FontWeight.w900 : FontWeight.w700,
+                            color: isSelected
+                                ? const Color(0xFF00875A)
+                                : const Color(0xFF0F172A),
                           ),
                         ),
-                        clipBehavior: Clip.antiAlias,
-                        child: _buildCategoryVisual(item, isSelected),
-                      ),
-                      const SizedBox(height: 5),
-                      Text(
-                        item.label,
-                        textAlign: TextAlign.center,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight:
-                              isSelected ? FontWeight.w900 : FontWeight.w700,
-                          color: isSelected
-                              ? const Color(0xFF00875A)
-                              : const Color(0xFF0F172A),
+                        const SizedBox(height: 2),
+                        AnimatedContainer(
+                          duration: const Duration(milliseconds: 180),
+                          width: isSelected ? 14 : 0,
+                          height: 2.5,
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF00875A),
+                            borderRadius: BorderRadius.circular(99),
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               );

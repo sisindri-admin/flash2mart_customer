@@ -173,8 +173,18 @@ class _SplashScreenState extends State<SplashScreen>
     _updateStep(1.0, 'Almost ready!');
     await Future.delayed(const Duration(milliseconds: 450));
 
+    User? user = FirebaseAuth.instance.currentUser;
+    if (user == null) {
+      try {
+        user = await FirebaseAuth.instance
+            .authStateChanges()
+            .first
+            .timeout(const Duration(seconds: 3));
+      } catch (_) {
+        user = FirebaseAuth.instance.currentUser;
+      }
+    }
     if (!mounted) return;
-    final user = FirebaseAuth.instance.currentUser;
     final Widget targetScreen =
         user != null ? const HomeScreen() : const LoginScreen();
 
